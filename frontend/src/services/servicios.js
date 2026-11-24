@@ -11,6 +11,8 @@ export const crearSocio = (data) => api.post('/socios', data);
 export const actualizarSocio = (id, data) => api.put(`/socios/${id}`, data);
 export const getSociosPorCategoria = () => api.get('/socios/por-categoria');
 export const cambiarCategoria = (id, data) => api.patch(`/socios/${id}/categoria`, data);
+export const importarSocios = (formData) => api.post('/socios/importar', formData);
+export const descargarPlantillaSocios = () => api.get('/socios/plantilla', { responseType: 'blob' });
 
 // ── Períodos ──────────────────────────────────────────────────────────────
 export const getPeriodos = () => api.get('/cuotas');

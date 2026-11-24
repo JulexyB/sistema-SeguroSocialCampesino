@@ -192,6 +192,74 @@ class SocioController extends Controller
         }
     }
 
+    /** Plantilla de Excel para importar socios */
+    public function plantilla()
+    {
+        return response(\App\Support\PlantillaSocios::generar(), 200, [
+            'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="plantilla-socios.xlsx"',
+        ]);
+    }
+
+    /**
+     * Importa socios desde Excel (.xlsx) o CSV.
+     * Sin "confirmar" solo revisa y devuelve el resultado fila por fila; con "confirmar" guarda los correctos.
+     */
+    public function importar(Request $request)
+    {
+        $request->validate([
+            'archivo'               => 'required|file|max:5120',
+            'id_categoria_defecto'  => 'nullable|integer|exists:categoria_socios,id',
+            'fecha_ingreso_defecto' => 'nullable|date|before_or_equal:today',
+            'confirmar'             => 'nullable|boolean',
+        ], [
+            'archivo.required' => 'Selecciona el archivo de Excel',
+            'archivo.max'      => 'El archivo es demasiado grande (máximo 5 MB)',
+        ]);
+
+        $archivo = $request->file('archivo');
+        $extension = strtolower($archivo->getClientOriginalExtension());
+        if ($extension === 'xls') {
+            return response()->json(['mensaje' => 'Ese es un formato antiguo de Excel. Ábrelo y usa "Guardar como" → "Libro de Excel (.xlsx)".'], 422);
+        }
+        if (!in_array($extension, ['xlsx', 'csv'], true)) {
+            return response()->json(['mensaje' => 'El archivo debe ser de Excel (.xlsx) o CSV'], 422);
+        }
+
+        try {
+            $filas = \App\Support\LectorExcel::leer($archivo->getRealPath(), $extension);
+            $importador = new \App\Support\ImportadorSocios(
+                $request->integer('id_categoria_defecto') ?: null,
+                $request->input('fecha_ingreso_defecto') ?: null,
+            );
+            $revision = $importador->revisar($filas);
+        } catch (\DomainException | \RuntimeException $e) {
+            return response()->json(['mensaje' => $e->getMessage()], 422);
+        }
+
+        if ($revision['resumen']['total'] > \App\Support\LectorExcel::MAX_FILAS) {
+            return response()->json(['mensaje' => 'El archivo tiene demasiadas filas (máximo ' . \App\Support\LectorExcel::MAX_FILAS . ')'], 422);
+        }
+
+        if (!$request->boolean('confirmar')) {
+            return response()->json($revision);
+        }
+
+        $creados = $importador->importar($revision);
+        if ($creados > 0) {
+            Auditoria::registrar('Socios', 'Socios importados',
+                "{$creados} socios importados desde el archivo \"{$archivo->getClientOriginalName()}\""
+                . ($revision['resumen']['errores'] ? " ({$revision['resumen']['errores']} filas con errores no se importaron)" : ''),
+                null, $revision['resumen']);
+        }
+
+        return response()->json([
+            'mensaje'   => $creados ? "Se importaron {$creados} socios" : 'No había socios nuevos para importar',
+            'importados' => $creados,
+            'resumen'   => $revision['resumen'],
+        ], $creados ? 201 : 200);
+    }
+
     public function update(Request $request, $id)
     {
         $socio = Socio::findOrFail($id);

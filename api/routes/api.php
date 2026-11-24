@@ -32,7 +32,9 @@ Route::middleware('auth.jwt')->group(function () {
     Route::middleware('auth.jwt:Directiva,Secretaria')->group(function () {
         Route::get('/socios',                    [SocioController::class, 'index']);
         Route::get('/socios/por-categoria',      [SocioController::class, 'porCategoria']);
+        Route::get('/socios/plantilla',          [SocioController::class, 'plantilla']);
         Route::post('/socios',                   [SocioController::class, 'store']);
+        Route::post('/socios/importar',          [SocioController::class, 'importar']);
         Route::get('/socios/{id}',               [SocioController::class, 'show']);
         Route::get('/socios/{id}/ficha',         [SocioController::class, 'ficha']);
         Route::get('/socios/{id}/certificado',   [SocioController::class, 'certificado']);

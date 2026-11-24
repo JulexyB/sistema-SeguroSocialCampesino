@@ -6,11 +6,12 @@ import {
 } from 'antd';
 import {
   PlusOutlined, SearchOutlined, UserAddOutlined, PhoneOutlined, TeamOutlined,
-  WhatsAppOutlined, RightOutlined, FileExcelOutlined, MobileOutlined, CheckCircleOutlined,
+  WhatsAppOutlined, RightOutlined, FileExcelOutlined, MobileOutlined, CheckCircleOutlined, CloudUploadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { getSocios, crearSocio, getSociosPorCategoria } from '../services/servicios.js';
 import Layout from '../components/Layout.jsx';
+import ImportarSociosModal from '../components/ImportarSociosModal.jsx';
 import { PageHeader, Pill, Person, ModalTitle, StatCard, StatGrid } from '../components/ui.jsx';
 import { formatFecha, money } from '../theme.js';
 import { abrirWhatsApp, exportarExcel, primerNombre } from '../utils.js';
@@ -24,6 +25,7 @@ export default function Socios() {
   const [categorias, setCategorias]   = useState([]);
   const [cargando, setCargando]       = useState(true);
   const [modalRegistro, setModalReg]  = useState(false);
+  const [modalImportar, setModalImportar] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState('Activo');
   const [filtroCategoria, setFiltroCategoria] = useState();
   const [busqueda, setBusqueda]       = useState('');
@@ -147,6 +149,7 @@ export default function Socios() {
         subtitle="Haz clic en un socio para ver su ficha: estado de cuenta, recibos, avisos y datos."
         actions={<>
           <Button icon={<FileExcelOutlined />} onClick={exportar}>Exportar</Button>
+          <Button icon={<CloudUploadOutlined />} onClick={() => setModalImportar(true)}>Importar</Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalReg(true)}>Registrar socio</Button>
         </>}
       />
@@ -199,6 +202,13 @@ export default function Socios() {
           locale={{ emptyText: <Empty description="No se encontraron socios" /> }}
         />
       </Card>
+
+      <ImportarSociosModal
+        open={modalImportar}
+        onClose={() => setModalImportar(false)}
+        onImportados={cargarDatos}
+        categorias={categorias}
+      />
 
       {/* Modal registro */}
       <Modal

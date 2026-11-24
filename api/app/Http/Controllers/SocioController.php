@@ -1,0 +1,296 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\Socio;
+use App\Models\CategoriaSocio;
+use App\Models\HistorialCategoria;
+use Illuminate\Support\Facades\DB;
+use App\Support\Auditoria;
+
+class SocioController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Socio::with('categoria')
+            ->withExists('usuario as tiene_cuenta')
+            ->when($request->estado, fn($q) => $q->where('estado_actividad', $request->estado))
+            ->when($request->id_categoria, fn($q) => $q->where('id_categoria_actual', $request->id_categoria))
+            ->orderBy('nombres_completos');
+
+        return response()->json($query->get());
+    }
+
+    public function show($id)
+    {
+        $socio = Socio::with('categoria')
+            ->withCount(['cuotasMensuales as cuotas_pendientes_count' => function($q) {
+                $q->whereIn('estado_cobro', ['Pendiente', 'Parcial', 'Mora']);
+            }])
+            ->findOrFail($id);
+
+        $cuotasPendientes = $socio->cuotasMensuales()
+            ->with('periodo')
+            ->whereIn('estado_cobro', ['Pendiente', 'Parcial', 'Mora'])
+            ->orderByDesc('created_at')
+            ->get();
+
+        return response()->json([
+            ...$socio->toArray(),
+            'cuotas_pendientes' => $cuotasPendientes,
+            'multas_pendientes' => \App\Models\MultaSancion::where('id_socio', $socio->id)
+                ->where('estado_cobro', 'Pendiente')->orderBy('fecha_emision')->get(),
+        ]);
+    }
+
+    /** Certificado de no adeudar de un socio (Directiva / Secretaría) */
+    public function certificado(Request $request, $id)
+    {
+        return $this->responderCertificado(Socio::findOrFail($id), $request->usuario?->correo);
+    }
+
+    /** Certificado de no adeudar del propio socio (app móvil / web del socio) */
+    public function miCertificado(Request $request)
+    {
+        if (!$request->usuario->id_socio) {
+            return response()->json(['mensaje' => 'Tu cuenta no está vinculada a un socio'], 404);
+        }
+        return $this->responderCertificado(Socio::findOrFail($request->usuario->id_socio), 'el propio socio');
+    }
+
+    private function responderCertificado(Socio $socio, ?string $emitidoPor)
+    {
+        try {
+            $r = \App\Support\Certificado::pdf($socio, $emitidoPor);
+        } catch (\DomainException $e) {
+            return response()->json(['mensaje' => $e->getMessage()], 422);
+        } catch (\RuntimeException $e) {
+            return response()->json(['mensaje' => $e->getMessage()], 500);
+        }
+        return response($r['pdf'], 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => "inline; filename=certificado-{$socio->cedula}.pdf",
+        ]);
+    }
+
+    /** Ficha completa del socio: datos, estado de cuenta, recibos, avisos e historial */
+    public function ficha($id)
+    {
+        $socio = Socio::with('categoria')->withExists('usuario as tiene_cuenta')->findOrFail($id);
+
+        $cuotas = $socio->cuotasMensuales()
+            ->with(['periodo', 'categoria', 'detalles.comprobante'])
+            ->get()
+            ->sortByDesc(fn($c) => $c->periodo->anio * 100 + $c->periodo->mes)
+            ->values()
+            ->map(fn($c) => [
+                'id_cuota'          => $c->id,
+                'mes'               => $c->periodo->mes,
+                'anio'              => $c->periodo->anio,
+                'nombre_categoria'  => $c->categoria->nombre_categoria,
+                'monto_generado'    => $c->monto_generado,
+                'saldo_pendiente'   => $c->saldo_pendiente,
+                'estado_cobro'      => $c->estado_cobro,
+                'fecha_vencimiento' => $c->fecha_vencimiento?->format('Y-m-d'),
+                'comprobantes'      => $c->detalles->map(fn($d) => $d->comprobante)->filter()
+                    ->where('estado', 'Activo')->unique('id')->values()
+                    ->map(fn($x) => ['id' => $x->id, 'numero_comprobante' => $x->numero_comprobante, 'fecha_pago' => $x->fecha_pago?->format('Y-m-d'), 'monto_total' => $x->monto_total]),
+            ]);
+
+        $comprobantes = $socio->comprobantes()->with('anuladoPor')->orderByDesc('fecha_pago')->orderByDesc('id')->get()
+            ->map(fn($c) => [
+                'id'                 => $c->id,
+                'numero_comprobante' => $c->numero_comprobante,
+                'fecha_pago'         => $c->fecha_pago?->format('Y-m-d'),
+                'monto_total'        => $c->monto_total,
+                'forma_pago'         => $c->forma_pago,
+                'estado'             => $c->estado,
+                'motivo_anulacion'   => $c->motivo_anulacion,
+            ]);
+
+        $avisos = $socio->notificaciones()->latest('id')->take(30)->get(['id', 'tipo', 'asunto', 'mensaje', 'leida', 'created_at']);
+
+        $historial = HistorialCategoria::with('categoria')->where('id_socio', $id)->orderByDesc('fecha_inicio')->get()
+            ->map(fn($h) => [
+                'nombre_categoria' => $h->categoria->nombre_categoria,
+                'cuota_mensual'    => $h->categoria->cuota_mensual,
+                'fecha_inicio'     => $h->fecha_inicio?->format('Y-m-d'),
+                'fecha_fin'        => $h->fecha_fin?->format('Y-m-d'),
+                'motivo_cambio'    => $h->motivo_cambio,
+            ]);
+
+        $pendientes = $cuotas->where('estado_cobro', '!=', 'Pagado');
+
+        $multas = \App\Models\MultaSancion::where('id_socio', $id)->orderByDesc('fecha_emision')->orderByDesc('id')->get()
+            ->map(fn($m) => [
+                'id_multa' => $m->id, 'motivo' => $m->motivo, 'monto' => $m->monto,
+                'estado_cobro' => $m->estado_cobro, 'motivo_anulacion' => $m->motivo_anulacion,
+                'fecha_emision' => $m->fecha_emision?->format('Y-m-d'), 'fecha_limite_pago' => $m->fecha_limite_pago?->format('Y-m-d'),
+            ]);
+        $multasPendientes = $multas->where('estado_cobro', 'Pendiente');
+        $deudaCuotas = round($pendientes->sum(fn($c) => (float) $c['saldo_pendiente']), 2);
+        $deudaMultas = round($multasPendientes->sum(fn($m) => (float) $m['monto']), 2);
+
+        return response()->json([
+            'socio'        => $socio,
+            'resumen'      => [
+                'deuda'        => round($deudaCuotas + $deudaMultas, 2),
+                'deuda_cuotas' => $deudaCuotas,
+                'deuda_multas' => $deudaMultas,
+                'multas_pendientes' => $multasPendientes->count(),
+                'pendientes'   => $pendientes->count(),
+                'vencidas'     => $pendientes->filter(fn($c) => $c['fecha_vencimiento'] < now()->toDateString())->count(),
+                'pagadas'      => $cuotas->where('estado_cobro', 'Pagado')->count(),
+                'total_pagado' => round($comprobantes->where('estado', 'Activo')->sum(fn($c) => (float) $c['monto_total']), 2),
+            ],
+            'cuotas'       => $cuotas,
+            'comprobantes' => $comprobantes,
+            'avisos'       => $avisos,
+            'historial'    => $historial,
+            'multas'       => $multas->values(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'cedula'              => 'required|string|size:10|unique:socios',
+            'nombres_completos'   => 'required|string|max:150',
+            'id_categoria_actual' => 'required|exists:categoria_socios,id',
+            'fecha_ingreso'       => 'required|date',
+            'telefono'            => 'nullable|string|max:15',
+            'direccion'           => 'nullable|string|max:250',
+            'correo_personal'     => 'nullable|email|max:150',
+            'fecha_nacimiento'    => 'nullable|date',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $socio = Socio::create([
+                ...$request->only([
+                    'cedula', 'nombres_completos', 'telefono',
+                    'direccion', 'correo_personal', 'fecha_nacimiento',
+                    'fecha_ingreso', 'id_categoria_actual'
+                ]),
+                'estado_actividad' => 'Activo',
+            ]);
+
+            HistorialCategoria::create([
+                'id_socio'      => $socio->id,
+                'id_categoria'  => $request->id_categoria_actual,
+                'fecha_inicio'  => $request->fecha_ingreso,
+                'motivo_cambio' => 'Ingreso inicial del socio',
+            ]);
+
+            DB::commit();
+            Auditoria::registrar('Socios', 'Socio registrado', "{$socio->nombres_completos} (C.I. {$socio->cedula})", $socio->id);
+            return response()->json(['mensaje' => 'Socio registrado correctamente', 'id_socio' => $socio->id], 201);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['mensaje' => 'Error al registrar el socio'], 500);
+        }
+    }
+
+    public function update(Request $request, $id)
+    {
+        $socio = Socio::findOrFail($id);
+
+        $request->validate([
+            'cedula'            => 'sometimes|required|string|size:10|unique:socios,cedula,' . $socio->id,
+            'nombres_completos' => 'sometimes|required|string|max:150',
+            'telefono'          => 'nullable|string|max:15',
+            'direccion'         => 'nullable|string|max:250',
+            'correo_personal'   => 'nullable|email|max:150',
+            'fecha_nacimiento'  => 'nullable|date',
+            'estado_actividad'  => 'nullable|in:Activo,Inactivo,Retirado',
+        ], [
+            'cedula.unique' => 'Ya existe otro socio con esa cédula',
+            'cedula.size'   => 'La cédula debe tener 10 dígitos',
+        ]);
+
+        $campos = $request->only([
+            'cedula', 'nombres_completos', 'telefono', 'direccion', 'correo_personal',
+            'fecha_nacimiento', 'estado_actividad'
+        ]);
+        $antes = array_map(fn($v) => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v, $socio->only(array_keys($campos)));
+        $socio->update($campos);
+
+        if ($cambios = Auditoria::cambios($antes, $campos)) {
+            $accion = isset($cambios['estado_actividad']) ? "Estado cambiado a {$campos['estado_actividad']}" : 'Datos editados';
+            Auditoria::registrar('Socios', $accion,
+                "{$socio->nombres_completos}: " . implode(', ', array_keys($cambios)), $socio->id, $cambios);
+        }
+
+        return response()->json(['mensaje' => 'Socio actualizado correctamente']);
+    }
+
+    public function cambiarCategoria(Request $request, $id)
+    {
+        $request->validate([
+            'id_categoria_nueva' => 'required|exists:categoria_socios,id',
+            'fecha_cambio'       => 'required|date',
+            'motivo_cambio'      => 'nullable|string|max:200',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            HistorialCategoria::where('id_socio', $id)
+                ->whereNull('fecha_fin')
+                ->update(['fecha_fin' => $request->fecha_cambio]);
+
+            HistorialCategoria::create([
+                'id_socio'      => $id,
+                'id_categoria'  => $request->id_categoria_nueva,
+                'fecha_inicio'  => $request->fecha_cambio,
+                'motivo_cambio' => $request->motivo_cambio ?? 'Cambio de categoría',
+            ]);
+
+            $socio = Socio::with('categoria')->findOrFail($id);
+            $anterior = $socio->categoria?->nombre_categoria;
+            $socio->update([
+                'id_categoria_actual' => $request->id_categoria_nueva
+            ]);
+
+            DB::commit();
+            $nueva = CategoriaSocio::find($request->id_categoria_nueva)?->nombre_categoria;
+            Auditoria::registrar('Socios', 'Categoría cambiada',
+                "{$socio->nombres_completos}: {$anterior} → {$nueva}" . ($request->motivo_cambio ? " ({$request->motivo_cambio})" : ''),
+                $socio->id);
+            return response()->json(['mensaje' => 'Categoría actualizada correctamente']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['mensaje' => 'Error al cambiar la categoría'], 500);
+        }
+    }
+
+    public function porCategoria()
+    {
+        $categorias = CategoriaSocio::withCount([
+            'socios as total_socios_activos' => fn($q) => $q->where('estado_actividad', 'Activo')
+        ])->get();
+
+        return response()->json($categorias);
+    }
+
+    public function miPerfil(Request $request)
+    {
+    $socio = Socio::with('categoria')->findOrFail($request->usuario->id_socio);
+
+    return response()->json([
+        ...$socio->toArray(),
+        'nombre_categoria' => $socio->categoria->nombre_categoria,
+        'cuota_mensual'    => $socio->categoria->cuota_mensual,
+    ]);
+    }
+
+    public function actualizarMiPerfil(Request $request)
+    {
+        $usuario = $request->usuario;
+        $socio = Socio::findOrFail($usuario->id_socio);
+
+        $socio->update($request->only(['telefono', 'direccion', 'correo_personal']));
+
+        return response()->json(['mensaje' => 'Perfil actualizado correctamente']);
+    }
+}

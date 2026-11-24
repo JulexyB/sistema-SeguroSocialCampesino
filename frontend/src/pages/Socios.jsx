@@ -1,0 +1,264 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Table, Button, Modal, Form, Input, Select, DatePicker,
+  Card, message, Row, Col, Empty, Segmented, Tooltip,
+} from 'antd';
+import {
+  PlusOutlined, SearchOutlined, UserAddOutlined, PhoneOutlined, TeamOutlined,
+  WhatsAppOutlined, RightOutlined, FileExcelOutlined, MobileOutlined, CheckCircleOutlined,
+} from '@ant-design/icons';
+import dayjs from 'dayjs';
+import { getSocios, crearSocio, getSociosPorCategoria } from '../services/servicios.js';
+import Layout from '../components/Layout.jsx';
+import { PageHeader, Pill, Person, ModalTitle, StatCard, StatGrid } from '../components/ui.jsx';
+import { formatFecha, money } from '../theme.js';
+import { abrirWhatsApp, exportarExcel, primerNombre } from '../utils.js';
+import { firmaOrg } from '../org.js';
+
+const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+export default function Socios() {
+  const navigate = useNavigate();
+  const [socios, setSocios]           = useState([]);
+  const [categorias, setCategorias]   = useState([]);
+  const [cargando, setCargando]       = useState(true);
+  const [modalRegistro, setModalReg]  = useState(false);
+  const [filtroEstado, setFiltroEstado] = useState('Activo');
+  const [filtroCategoria, setFiltroCategoria] = useState();
+  const [busqueda, setBusqueda]       = useState('');
+  const [form]     = Form.useForm();
+  const [guardando, setGuardando]     = useState(false);
+
+  useEffect(() => { cargarDatos(); }, [filtroEstado]);
+
+  async function cargarDatos() {
+    setCargando(true);
+    try {
+      const [sociosRes, catRes] = await Promise.all([
+        getSocios(filtroEstado === 'Todos' ? {} : { estado: filtroEstado }),
+        getSociosPorCategoria(),
+      ]);
+      setSocios(sociosRes.data);
+      setCategorias(catRes.data);
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  async function handleSubmit(valores) {
+    setGuardando(true);
+    try {
+      const { data } = await crearSocio({
+        ...valores,
+        fecha_nacimiento: valores.fecha_nacimiento?.format('YYYY-MM-DD'),
+        fecha_ingreso: valores.fecha_ingreso?.format('YYYY-MM-DD'),
+      });
+      message.success('Socio registrado correctamente');
+      setModalReg(false);
+      form.resetFields();
+      if (data?.id_socio) navigate(`/socios/${data.id_socio}`);
+      else cargarDatos();
+    } catch (err) {
+      const errores = err.response?.data?.errors;
+      message.error(errores ? Object.values(errores)[0][0] : (err.response?.data?.mensaje || 'Error al registrar socio'));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const n = normalizar(busqueda.trim());
+  const sociosFiltrados = socios.filter((s) =>
+    (!filtroCategoria || s.id_categoria_actual === filtroCategoria) &&
+    (!n || normalizar(s.nombres_completos).includes(n) || String(s.cedula).includes(n))
+  );
+  const conApp = socios.filter((s) => s.tiene_cuenta).length;
+  const activos = socios.filter((s) => s.estado_actividad === 'Activo').length;
+
+  function exportar() {
+    exportarExcel('socios', [
+      { titulo: 'Cédula', valor: (s) => s.cedula },
+      { titulo: 'Nombres', valor: (s) => s.nombres_completos },
+      { titulo: 'Categoría', valor: (s) => s.nombre_categoria },
+      { titulo: 'Cuota mensual', valor: (s) => s.cuota_mensual },
+      { titulo: 'Celular', valor: (s) => s.telefono },
+      { titulo: 'Correo', valor: (s) => s.correo_personal },
+      { titulo: 'Dirección', valor: (s) => s.direccion },
+      { titulo: 'Fecha de ingreso', valor: (s) => s.fecha_ingreso },
+      { titulo: 'Estado', valor: (s) => s.estado_actividad },
+      { titulo: 'Usa la app', valor: (s) => (s.tiene_cuenta ? 'Sí' : 'No') },
+    ], sociosFiltrados);
+  }
+
+  const columnas = [
+    {
+      title: 'Socio', dataIndex: 'nombres_completos', key: 'nombres_completos',
+      sorter: (a, b) => a.nombres_completos.localeCompare(b.nombres_completos),
+      render: (v, r) => <div className="link-socio"><Person name={v} sub={`C.I. ${r.cedula}`} seed={r.id_socio} /></div>,
+    },
+    {
+      title: 'Categoría', dataIndex: 'nombre_categoria', key: 'nombre_categoria', responsive: ['md'],
+      render: (v, r) => (
+        <div>
+          <div style={{ fontWeight: 500 }}>{v}</div>
+          <div style={{ fontSize: 12, color: '#94A3B8' }}>{money(r.cuota_mensual)}/mes</div>
+        </div>
+      ),
+    },
+    {
+      title: 'Celular', dataIndex: 'telefono', key: 'telefono', responsive: ['lg'],
+      render: (v) => v ? <span><PhoneOutlined style={{ color: '#94A3B8', marginRight: 6 }} />{v}</span> : <span style={{ color: '#94A3B8' }}>—</span>,
+    },
+    {
+      title: 'Ingreso', dataIndex: 'fecha_ingreso', key: 'fecha_ingreso', responsive: ['xl'], render: formatFecha,
+      sorter: (a, b) => String(a.fecha_ingreso).localeCompare(String(b.fecha_ingreso)),
+    },
+    {
+      title: 'App', dataIndex: 'tiene_cuenta', key: 'app', responsive: ['lg'], align: 'center',
+      render: (v) => v
+        ? <Tooltip title="Tiene cuenta en la app"><MobileOutlined style={{ color: '#15803D', fontSize: 16 }} /></Tooltip>
+        : <span style={{ color: '#CBD5E1' }}>—</span>,
+    },
+    { title: 'Estado', dataIndex: 'estado_actividad', key: 'estado_actividad', render: (v) => <Pill estado={v} /> },
+    {
+      title: '', key: 'acciones', align: 'right', width: 110,
+      render: (_, r) => (
+        <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
+          <Tooltip title={r.telefono ? 'Escribir por WhatsApp' : 'Sin celular registrado'}>
+            <Button
+              shape="circle" type="text" icon={<WhatsAppOutlined />} disabled={!r.telefono}
+              style={{ color: r.telefono ? '#15803D' : undefined }}
+              onClick={() => abrirWhatsApp(r.telefono, `Hola ${primerNombre(r.nombres_completos)}, le saluda la secretaría del ${firmaOrg()}.`)}
+            />
+          </Tooltip>
+          <Tooltip title="Abrir ficha">
+            <Button shape="circle" icon={<RightOutlined />} onClick={() => navigate(`/socios/${r.id_socio}`)} />
+          </Tooltip>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <Layout>
+      <PageHeader
+        eyebrow={<><TeamOutlined /> Gestión</>}
+        title="Socios"
+        subtitle="Haz clic en un socio para ver su ficha: estado de cuenta, recibos, avisos y datos."
+        actions={<>
+          <Button icon={<FileExcelOutlined />} onClick={exportar}>Exportar</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalReg(true)}>Registrar socio</Button>
+        </>}
+      />
+
+      <StatGrid>
+        <StatCard label={filtroEstado === 'Todos' ? 'Socios registrados' : `Socios ${filtroEstado.toLowerCase()}s`} value={socios.length} icon={<TeamOutlined />} tone="primary" loading={cargando} />
+        <StatCard label="Activos" value={activos} icon={<CheckCircleOutlined />} tone="success" loading={cargando} hint="Se les generan cuotas cada mes" />
+        <StatCard label="Usan la app" value={`${conApp} / ${socios.length}`} icon={<MobileOutlined />} tone="violet" loading={cargando}
+          hint={socios.length ? `${Math.round((conApp / socios.length) * 100)}% reciben avisos en el celular` : undefined} />
+      </StatGrid>
+
+      <div className="toolbar">
+        <Input
+          className="grow"
+          placeholder="Buscar por nombre o cédula…"
+          prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          allowClear
+        />
+        <Select
+          allowClear
+          placeholder="Todas las categorías"
+          value={filtroCategoria}
+          onChange={setFiltroCategoria}
+          style={{ width: 230 }}
+          options={categorias.map((c) => ({ value: c.id_categoria, label: c.nombre_categoria }))}
+        />
+        <Segmented
+          value={filtroEstado}
+          onChange={setFiltroEstado}
+          options={[
+            { label: 'Activos', value: 'Activo' },
+            { label: 'Inactivos', value: 'Inactivo' },
+            { label: 'Retirados', value: 'Retirado' },
+            { label: 'Todos', value: 'Todos' },
+          ]}
+        />
+      </div>
+
+      <Card className="table-card">
+        <Table
+          columns={columnas}
+          dataSource={sociosFiltrados}
+          rowKey="id_socio"
+          loading={cargando}
+          rowClassName="fila-clic"
+          pagination={{ pageSize: 10, showTotal: (t) => `${t} socios`, showSizeChanger: false }}
+          onRow={(r) => ({ onClick: () => navigate(`/socios/${r.id_socio}`) })}
+          locale={{ emptyText: <Empty description="No se encontraron socios" /> }}
+        />
+      </Card>
+
+      {/* Modal registro */}
+      <Modal
+        title={<ModalTitle icon={<UserAddOutlined />} title="Registrar nuevo socio" sub="Completa los datos de afiliación" />}
+        open={modalRegistro}
+        onCancel={() => { setModalReg(false); form.resetFields(); }}
+        onOk={() => form.submit()}
+        okText="Registrar socio"
+        cancelText="Cancelar"
+        confirmLoading={guardando}
+        width={640}
+      >
+        <Form form={form} onFinish={handleSubmit} layout="vertical" style={{ marginTop: 20 }} initialValues={{ fecha_ingreso: dayjs() }}>
+          <Row gutter={16}>
+            <Col xs={24} sm={12}>
+              <Form.Item name="cedula" label="Cédula" rules={[{ required: true, message: 'Ingrese la cédula' }, { len: 10, message: 'Debe tener 10 dígitos' }]}>
+                <Input placeholder="1312345678" maxLength={10} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="telefono" label="Celular" extra="Para escribirle por WhatsApp">
+                <Input placeholder="0991234567" maxLength={10} />
+              </Form.Item>
+            </Col>
+            <Col span={24}>
+              <Form.Item name="nombres_completos" label="Nombres completos" rules={[{ required: true, message: 'Ingrese los nombres' }]}>
+                <Input placeholder="Juan Pérez Macías" />
+              </Form.Item>
+            </Col>
+            <Col span={24}>
+              <Form.Item name="direccion" label="Dirección">
+                <Input placeholder="Sector Estancia Vieja" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="correo_personal" label="Correo personal" rules={[{ type: 'email', message: 'Correo no válido' }]}>
+                <Input placeholder="correo@ejemplo.com" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="fecha_nacimiento" label="Fecha de nacimiento">
+                <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="fecha_ingreso" label="Fecha de ingreso" rules={[{ required: true, message: 'Seleccione la fecha' }]}>
+                <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="id_categoria_actual" label="Categoría" rules={[{ required: true, message: 'Seleccione la categoría' }]}>
+                <Select
+                  placeholder="Seleccionar categoría"
+                  options={categorias.filter((c) => c.estado_activo !== false).map((c) => ({ value: c.id_categoria, label: `${c.nombre_categoria} (${money(c.cuota_mensual)}/mes)` }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+        </Form>
+      </Modal>
+    </Layout>
+  );
+}

@@ -1,0 +1,46 @@
+# ─────────────────────────────────────────────────────────────
+#  Sistema SSC Estancia Vieja — archivos que NO se guardan en git
+# ─────────────────────────────────────────────────────────────
+
+# Secretos y configuración local (cada instalación tiene los suyos)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*firebase-adminsdk*.json
+
+# Dependencias (se reinstalan con composer / npm)
+node_modules/
+vendor/
+
+# Compilados y cachés
+dist/
+dist-ssr/
+.expo/
+web-build/
+*.log
+.phpunit.result.cache
+
+# Datos del servidor: respaldos de la base de datos, archivos subidos, sesiones
+api/storage/app/respaldos/
+
+# Proyecto antiguo (backend en Node + MySQL), reemplazado por api/ (Laravel).
+# Se conserva en el disco como referencia, pero no forma parte del sistema.
+backend/
+database/
+
+# Restos de instalaciones sueltas en la raíz
+/package.json
+/package-lock.json
+
+# Historial original de la plantilla de Expo (respaldo, no se versiona)
+mobile/.git-respaldo/
+
+# Sistema operativo / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

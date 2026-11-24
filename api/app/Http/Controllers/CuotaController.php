@@ -207,8 +207,9 @@ class CuotaController extends Controller
             return response()->json(['mensaje' => 'Todo lo que se cobra en un recibo debe ser del mismo socio'], 400);
         }
 
-        $lineas = $cuotas->map(fn($c) => ['cuota' => $c, 'monto' => (float) $c->saldo_pendiente])
-            ->merge($multas->map(fn($m) => ['multa' => $m, 'monto' => (float) $m->monto]))
+        // toBase(): con una colección Eloquent vacía, merge() intentaría leer getKey() de arreglos
+        $lineas = $cuotas->toBase()->map(fn($c) => ['cuota' => $c, 'monto' => (float) $c->saldo_pendiente])
+            ->merge($multas->toBase()->map(fn($m) => ['multa' => $m, 'monto' => (float) $m->monto]))
             ->all();
 
         try {

@@ -16,6 +16,7 @@ use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\RespaldoController;
 use App\Http\Controllers\ReunionController;
 use App\Http\Controllers\MultaController;
+use App\Http\Controllers\SaldoAnteriorController;
 
 // Auth
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -81,6 +82,14 @@ Route::middleware('auth.jwt')->group(function () {
     });
     Route::post('/multas/{id}/anular', [MultaController::class, 'anular'])->middleware('auth.jwt:Directiva');
     Route::get('/multas/mias', [MultaController::class, 'mias']);
+
+    // Saldos anteriores (deudas que venían del cuaderno)
+    Route::get('/saldos-anteriores/mio', [SaldoAnteriorController::class, 'mio']);
+    Route::middleware('auth.jwt:Directiva,Secretaria')->group(function () {
+        Route::get('/saldos-anteriores',  [SaldoAnteriorController::class, 'index']);
+        Route::post('/saldos-anteriores', [SaldoAnteriorController::class, 'guardar']);
+    });
+    Route::post('/saldos-anteriores/{id}/anular', [SaldoAnteriorController::class, 'anular'])->middleware('auth.jwt:Directiva');
 
     // Configuración, bitácora y respaldos (solo Directiva)
     Route::get('/categorias', [ConfiguracionController::class, 'categorias'])->middleware('auth.jwt:Directiva,Secretaria');

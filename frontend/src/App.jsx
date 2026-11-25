@@ -14,6 +14,7 @@ import Bitacora from './pages/Bitacora.jsx';
 import MiDia from './pages/MiDia.jsx';
 import MiCuenta from './pages/MiCuenta.jsx';
 import Reuniones from './pages/Reuniones.jsx';
+import SaldosAnteriores from './pages/SaldosAnteriores.jsx';
 import ReunionDetalle from './pages/ReunionDetalle.jsx';
 import Configuracion from './pages/Configuracion.jsx';
 import Usuarios from './pages/Usuarios.jsx';
@@ -70,6 +71,12 @@ export default function App() {
           <Route path="/egresos" element={
             <RutaProtegida roles={['Directiva', 'Secretaria']}>
               <Egresos />
+            </RutaProtegida>
+          } />
+
+          <Route path="/saldos-anteriores" element={
+            <RutaProtegida roles={['Directiva', 'Secretaria']}>
+              <SaldosAnteriores />
             </RutaProtegida>
           } />
 

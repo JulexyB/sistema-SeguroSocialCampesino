@@ -27,6 +27,9 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
   const [seleccion, setSeleccion] = useState([]);
   const [multas, setMultas]       = useState([]);
   const [selMultas, setSelMultas] = useState([]);
+  const [anterior, setAnterior]   = useState(null);   // saldo anterior (deuda del cuaderno)
+  const [selAnterior, setSelAnterior] = useState(false);
+  const [abono, setAbono]         = useState(null);
   const [monto, setMonto]         = useState(null);
   const [forma, setForma]         = useState('Efectivo');
   const [obs, setObs]             = useState('');
@@ -36,7 +39,7 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
 
   useEffect(() => {
     if (!open || !socio) return;
-    setResultado(null); setForma('Efectivo'); setObs(''); setMonto(null);
+    setResultado(null); setForma('Efectivo'); setObs(''); setMonto(null); setAbono(null);
     setCargando(true);
     getSocio(socio.id_socio)
       .then(({ data }) => {
@@ -51,10 +54,16 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
         }));
         setMultas(ms);
         setSelMultas(cuotaInicial ? [] : ms.map((m) => m.id));
+        const sa = data.saldo_anterior;
+        setAnterior(sa ? {
+          id: sa.id_saldo_anterior ?? sa.id, descripcion: sa.descripcion,
+          pendiente: parseFloat(sa.saldo_pendiente || 0), original: parseFloat(sa.monto_original || 0),
+        } : null);
+        setSelAnterior(Boolean(sa) && !cuotaInicial);
       })
       .catch(() => {
         // Si no se pudo cargar el detalle, al menos permitir cobrar la cuota indicada
-        setMultas([]); setSelMultas([]);
+        setMultas([]); setSelMultas([]); setAnterior(null); setSelAnterior(false);
         if (cuotaInicial) {
           const c = normalizar(cuotaInicial);
           setCuotas([c]); setSeleccion([c.id]);
@@ -67,24 +76,29 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
 
   const elegidas = cuotas.filter((c) => seleccion.includes(c.id));
   const multasElegidas = multas.filter((m) => selMultas.includes(m.id));
-  const totalSaldo = elegidas.reduce((a, c) => a + c.saldo, 0) + multasElegidas.reduce((a, m) => a + m.monto, 0);
-  // Abono parcial: solo cuando se cobra una única cuota (las multas se cobran completas)
-  const unaSola = elegidas.length === 1 && multasElegidas.length === 0;
+  const montoAnterior = selAnterior && anterior ? Math.min(abono ?? anterior.pendiente, anterior.pendiente) : 0;
+  const totalSaldo = elegidas.reduce((a, c) => a + c.saldo, 0) + multasElegidas.reduce((a, m) => a + m.monto, 0) + montoAnterior;
+  // Abono parcial: cuando se cobra una única cuota (las multas se cobran completas; el saldo anterior tiene su propio abono)
+  const unaSola = elegidas.length === 1 && multasElegidas.length === 0 && !selAnterior;
   const aPagar = unaSola ? (monto ?? elegidas[0].saldo) : totalSaldo;
   const cambiarSeleccion = (nueva) => { setSeleccion(nueva); setMonto(null); };
-  const cantidadRubros = elegidas.length + multasElegidas.length;
+  const cantidadRubros = elegidas.length + multasElegidas.length + (selAnterior && montoAnterior > 0 ? 1 : 0);
 
   async function confirmar() {
-    if (cantidadRubros === 0) return message.warning('Selecciona al menos una cuota o multa');
+    if (cantidadRubros === 0) return message.warning('Selecciona al menos una cuota, multa o el saldo anterior');
     setGuardando(true);
     try {
       const { data } = unaSola
         ? await pagarCuota(elegidas[0].id, { monto_pagado: aPagar, forma_pago: forma, observaciones: obs || null })
         : await pagarVariasCuotas({
           ids: elegidas.map((c) => c.id), multas: multasElegidas.map((m) => m.id),
+          saldo_anterior: selAnterior && montoAnterior > 0 ? { id: anterior.id, monto: Math.round(montoAnterior * 100) / 100 } : undefined,
           forma_pago: forma, observaciones: obs || null,
         });
-      setResultado({ ...data, total: aPagar, parcial: unaSola && aPagar < elegidas[0].saldo });
+      setResultado({
+        ...data, total: aPagar, parcial: unaSola && aPagar < elegidas[0].saldo,
+        restaAnterior: selAnterior ? Math.max(0, Math.round((anterior.pendiente - montoAnterior) * 100) / 100) : 0,
+      });
       onPagado?.(data);
     } catch (err) {
       message.error(err.response?.data?.mensaje || 'Error al registrar el pago');
@@ -116,7 +130,8 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
           subTitle={
             <span>
               Comprobante <b>{resultado.numero_comprobante}</b> por <b>{money(resultado.total)}</b>.
-              {resultado.parcial ? ' Se registró como abono parcial.' : ' La deuda quedó marcada como pagada.'}
+              {resultado.parcial ? ' Se registró como abono parcial.' : ' Lo cobrado quedó marcado como pagado.'}
+              {resultado.restaAnterior > 0 && <> Del saldo anterior quedan <b>{money(resultado.restaAnterior)}</b> pendientes.</>}
               <br />El socio ya puede ver el pago y descargar su recibo desde su cuenta.
               <br />Puedes reimprimirlo cuando quieras desde <b>Cuotas</b> o <b>Comprobantes</b>.
             </span>
@@ -130,10 +145,40 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
         />
       ) : cargando ? (
         <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>
-      ) : cuotas.length === 0 && multas.length === 0 ? (
-        <Empty description="Este socio no tiene cuotas ni multas pendientes" />
+      ) : cuotas.length === 0 && multas.length === 0 && !anterior ? (
+        <Empty description="Este socio no tiene cuotas, multas ni saldo anterior pendientes" />
       ) : (
         <div style={{ marginTop: 16 }}>
+          {anterior && (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ ...styles.k, marginBottom: 8 }}>Saldo anterior (del cuaderno)</div>
+              <label style={{ ...styles.fila, borderColor: selAnterior ? '#FCD34D' : '#E6EAF1', background: selAnterior ? '#FFFBEB' : '#fff' }}>
+                <Checkbox checked={selAnterior} onChange={(e) => { setSelAnterior(e.target.checked); setMonto(null); }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600 }}>{anterior.descripcion}</div>
+                  <div style={{ fontSize: 12, color: '#94A3B8' }}>
+                    {anterior.pendiente < anterior.original
+                      ? `Ya abonó ${money(anterior.original - anterior.pendiente)} de ${money(anterior.original)}`
+                      : `Registrado por ${money(anterior.original)}`}
+                  </div>
+                </div>
+                <span className="num" style={{ fontWeight: 700, minWidth: 70, textAlign: 'right' }}>{money(anterior.pendiente)}</span>
+              </label>
+              {selAnterior && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13, color: '#64748B' }}>Abono a cobrar ahora:</span>
+                  <InputNumber
+                    min={0.01} max={anterior.pendiente} step={1} precision={2} prefix="$"
+                    value={montoAnterior} onChange={setAbono} style={{ width: 150 }}
+                  />
+                  {montoAnterior < anterior.pendiente && (
+                    <span style={{ fontSize: 12, color: '#B45309' }}>Quedarán {money(anterior.pendiente - montoAnterior)} pendientes</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {cuotas.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={styles.k}>Cuotas pendientes</span>
             {cuotas.length > 1 && (
@@ -238,6 +283,7 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
                 {[
                   elegidas.length && `${elegidas.length} ${elegidas.length === 1 ? 'cuota' : 'cuotas'}`,
                   multasElegidas.length && `${multasElegidas.length} ${multasElegidas.length === 1 ? 'multa' : 'multas'}`,
+                  selAnterior && montoAnterior > 0 && (montoAnterior < anterior.pendiente ? 'abono al saldo anterior' : 'saldo anterior'),
                 ].filter(Boolean).join(' + ') || 'Nada seleccionado'} · se emitirá 1 comprobante
               </span>
             </span>

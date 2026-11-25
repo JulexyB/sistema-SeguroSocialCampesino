@@ -10,6 +10,7 @@ export const getMiHistorial = () => api.get('/usuarios/mi-historial');
 export const getMisCuotas = () => api.get('/cuotas/mis-cuotas');
 export const getMisComprobantes = () => api.get('/comprobantes/mis-comprobantes');
 export const getMisMultas = () => api.get('/multas/mias');
+export const getMiSaldoAnterior = () => api.get('/saldos-anteriores/mio');
 
 export const getMisNotificaciones = () => api.get('/notificaciones/mis-notificaciones');
 export const marcarNotifLeida = (id) => api.patch(`/notificaciones/${id}/leida`);

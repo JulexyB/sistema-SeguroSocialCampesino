@@ -186,9 +186,25 @@ class CuotaController extends Controller
             'ids.*'         => 'integer',
             'multas'        => 'nullable|array',          // multas por inasistencia
             'multas.*'      => 'integer',
+            'saldo_anterior'       => 'nullable|array',  // abono a la deuda que venía del cuaderno
+            'saldo_anterior.id'    => 'required_with:saldo_anterior|integer',
+            'saldo_anterior.monto' => 'required_with:saldo_anterior|numeric|min:0.01',
             'forma_pago'    => 'nullable|string|in:Efectivo,Transferencia,Deposito',
             'observaciones' => 'nullable|string|max:300',
         ]);
+
+        $saldo = null;
+        $abono = 0.0;
+        if ($request->filled('saldo_anterior.id')) {
+            $saldo = \App\Models\SaldoAnterior::whereIn('estado', \App\Models\SaldoAnterior::VIGENTES)->find($request->input('saldo_anterior.id'));
+            if (!$saldo) {
+                return response()->json(['mensaje' => 'El saldo anterior ya está pagado o anulado'], 400);
+            }
+            $abono = round((float) $request->input('saldo_anterior.monto'), 2);
+            if ($abono > (float) $saldo->saldo_pendiente) {
+                return response()->json(['mensaje' => "El abono no puede ser mayor al saldo anterior pendiente (\${$saldo->saldo_pendiente})"], 400);
+            }
+        }
 
         $cuotas = CuotaMensual::with(['periodo', 'categoria'])
             ->whereIn('id', $request->ids ?? [])
@@ -198,11 +214,12 @@ class CuotaController extends Controller
             ->where('estado_cobro', 'Pendiente')
             ->get();
 
-        if ($cuotas->isEmpty() && $multas->isEmpty()) {
+        if ($cuotas->isEmpty() && $multas->isEmpty() && !$saldo) {
             return response()->json(['mensaje' => 'Lo seleccionado ya está pagado o anulado'], 400);
         }
 
-        $socios = $cuotas->pluck('id_socio')->merge($multas->pluck('id_socio'))->unique();
+        $socios = $cuotas->pluck('id_socio')->merge($multas->pluck('id_socio'))
+            ->when($saldo, fn($c) => $c->push($saldo->id_socio))->unique();
         if ($socios->count() > 1) {
             return response()->json(['mensaje' => 'Todo lo que se cobra en un recibo debe ser del mismo socio'], 400);
         }
@@ -210,6 +227,7 @@ class CuotaController extends Controller
         // toBase(): con una colección Eloquent vacía, merge() intentaría leer getKey() de arreglos
         $lineas = $cuotas->toBase()->map(fn($c) => ['cuota' => $c, 'monto' => (float) $c->saldo_pendiente])
             ->merge($multas->toBase()->map(fn($m) => ['multa' => $m, 'monto' => (float) $m->monto]))
+            ->when($saldo, fn($c) => $c->prepend(['saldo' => $saldo, 'monto' => $abono]))  // lo más antiguo primero
             ->all();
 
         try {
@@ -226,6 +244,7 @@ class CuotaController extends Controller
             'monto_total'        => $resultado['comprobante']->monto_total,
             'cuotas_pagadas'     => $cuotas->count(),
             'multas_pagadas'     => $multas->count(),
+            'abono_saldo_anterior' => $saldo ? number_format($abono, 2, '.', '') : null,
         ], 201);
     }
 
@@ -255,6 +274,25 @@ class CuotaController extends Controller
         $periodos = [];
         foreach ($lineas as $linea) {
             $monto = $linea['monto'];
+
+            // Saldo anterior (deuda del cuaderno): se puede abonar por partes
+            if (isset($linea['saldo'])) {
+                $s = $linea['saldo'];
+                $restante = round((float) $s->saldo_pendiente - $monto, 2);
+                $estado = $restante <= 0 ? 'Pagado' : 'Parcial';
+                $s->update(['saldo_pendiente' => max($restante, 0), 'estado' => $estado]);
+                DetalleComprobante::create([
+                    'id_comprobante'    => $comprobante->id,
+                    'id_saldo_anterior' => $s->id,
+                    'tipo_rubro'        => 'Otro',
+                    'descripcion_rubro' => mb_substr('Saldo anterior: ' . $s->descripcion, 0, 200),
+                    'monto_cobrado'     => $monto,
+                    'estado_linea'      => $estado,
+                    'observaciones'     => $request->observaciones,
+                ]);
+                $periodos[] = $estado === 'Pagado' ? 'saldo anterior (cancelado)' : 'abono al saldo anterior';
+                continue;
+            }
 
             // Multa por inasistencia: se cobra completa
             if (isset($linea['multa'])) {

@@ -111,7 +111,8 @@ export default function Balance() {
         <StatCard featured label="Saldo disponible" icon={<WalletOutlined />} loading={cargando}
           value={`${saldo >= 0 ? '+' : '−'}${money(Math.abs(saldo))}`}
           hint={saldo >= 0 ? 'Balance positivo' : 'Balance negativo'} />
-        <StatCard label="Total ingresos" value={money(ingresos)} icon={<RiseOutlined />} tone="success" valueColor={colors.success} loading={cargando} />
+        <StatCard label="Total ingresos" value={money(ingresos)} icon={<RiseOutlined />} tone="success" valueColor={colors.success} loading={cargando}
+          hint={parseFloat(r?.total_saldos_anteriores || 0) > 0 ? `Incluye ${money(r.total_saldos_anteriores)} de saldos anteriores` : undefined} />
         <StatCard label="Total egresos" value={money(egresos)} icon={<FallOutlined />} tone="danger" valueColor={colors.danger} loading={cargando} />
         <StatCard label="Ingresos por multas" value={money(r?.total_multas)} icon={<ExceptionOutlined />} tone="warning" loading={cargando} />
       </StatGrid>

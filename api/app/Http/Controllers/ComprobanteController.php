@@ -81,6 +81,18 @@ class ComprobanteController extends Controller
                         ->update(['estado_cobro' => 'Pendiente']);
                     continue;
                 }
+                // Abono al saldo anterior: se devuelve lo cobrado (salvo que el saldo se haya anulado después)
+                if ($d->id_saldo_anterior) {
+                    $s = \App\Models\SaldoAnterior::find($d->id_saldo_anterior);
+                    if ($s && $s->estado !== 'Anulado') {
+                        $pendiente = min((float) $s->monto_original, round((float) $s->saldo_pendiente + (float) $d->monto_cobrado, 2));
+                        $s->update([
+                            'saldo_pendiente' => $pendiente,
+                            'estado'          => $pendiente >= (float) $s->monto_original ? 'Pendiente' : 'Parcial',
+                        ]);
+                    }
+                    continue;
+                }
                 $cuota = $d->cuota;
                 if (!$cuota) continue;
                 $saldo = min((float) $cuota->monto_generado, round((float) $cuota->saldo_pendiente + (float) $d->monto_cobrado, 2));

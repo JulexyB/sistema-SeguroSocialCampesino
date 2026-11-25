@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\CuotaMensual;
+use App\Models\SaldoAnterior;
 use App\Models\ComprobanteIngreso;
 use App\Models\Egreso;
 use App\Models\Socio;
@@ -19,12 +20,13 @@ class ReporteController extends Controller
             ->whereYear('fecha_pago', now()->year)
             ->sum('monto_total');
 
-        $totalMorosos = CuotaMensual::whereIn('estado_cobro', ['Pendiente', 'Parcial', 'Mora'])
-            ->distinct('id_socio')
-            ->count('id_socio');
+        $conDeuda = CuotaMensual::whereIn('estado_cobro', ['Pendiente', 'Parcial', 'Mora'])->distinct()->pluck('id_socio')
+            ->merge(SaldoAnterior::whereIn('estado', SaldoAnterior::VIGENTES)->pluck('id_socio'));
+        $totalMorosos = $conDeuda->unique()->count();
 
-        $montoPendiente = CuotaMensual::whereIn('estado_cobro', ['Pendiente', 'Parcial', 'Mora'])
-            ->sum('saldo_pendiente');
+        $montoPendiente = (float) CuotaMensual::whereIn('estado_cobro', ['Pendiente', 'Parcial', 'Mora'])
+            ->sum('saldo_pendiente')
+            + (float) SaldoAnterior::whereIn('estado', SaldoAnterior::VIGENTES)->sum('saldo_pendiente');
 
         $totalSocios = Socio::where('estado_actividad', 'Activo')->count();
 
@@ -152,8 +154,16 @@ class ReporteController extends Controller
 
         $cuotas = $query->get();
 
-        $morosos = $cuotas->groupBy('id_socio')->map(function($cuotasSocio) {
-            $socio = $cuotasSocio->first()->socio;
+        // El saldo anterior (deuda del cuaderno) cuenta en el listado general, no al filtrar un período
+        $anteriores = $request->id_periodo ? collect()
+            : SaldoAnterior::with('socio.categoria')->whereIn('estado', SaldoAnterior::VIGENTES)->get()->keyBy('id_socio');
+
+        $morosos = $cuotas->groupBy('id_socio')->keys()->merge($anteriores->keys())->unique()->map(function ($idSocio) use ($cuotas, $anteriores) {
+            $cuotasSocio = $cuotas->where('id_socio', $idSocio);
+            $anterior = $anteriores->get($idSocio);
+            $socio = $cuotasSocio->first()?->socio ?? $anterior->socio;
+            $periodos = $cuotasSocio->map(fn($c) => "{$c->periodo->mes}/{$c->periodo->anio}")->values();
+            if ($anterior) $periodos->prepend('saldo anterior');
             return [
                 'id_socio'              => $socio->id,
                 'cedula'                => $socio->cedula,
@@ -161,8 +171,9 @@ class ReporteController extends Controller
                 'telefono'              => $socio->telefono,
                 'nombre_categoria'      => $socio->categoria->nombre_categoria,
                 'total_cuotas_pendientes' => $cuotasSocio->count(),
-                'total_deuda'           => $cuotasSocio->sum('saldo_pendiente'),
-                'periodos_adeudados'    => $cuotasSocio->map(fn($c) => "{$c->periodo->mes}/{$c->periodo->anio}")->join(', '),
+                'saldo_anterior'        => $anterior ? number_format((float) $anterior->saldo_pendiente, 2, '.', '') : '0.00',
+                'total_deuda'           => round((float) $cuotasSocio->sum('saldo_pendiente') + (float) ($anterior?->saldo_pendiente ?? 0), 2),
+                'periodos_adeudados'    => $periodos->join(', '),
             ];
         })->values()->sortByDesc('total_deuda')->values();
 
@@ -222,7 +233,10 @@ class ReporteController extends Controller
             ->leftJoin('cuotas_mensuales as cm', 'detalle_comprobantes.id_cuota', '=', 'cm.id')
             ->leftJoin('multas_sanciones as ms', 'detalle_comprobantes.id_multa', '=', 'ms.id')
             ->where('ci.estado', 'Activo')
-            ->when($idPeriodo, fn($q) => $q->where(fn($w) => $w->where('cm.id_periodo', $idPeriodo)->orWhere('ms.id_periodo', $idPeriodo)));
+            ->when($periodo, fn($q) => $q->where(fn($w) => $w->where('cm.id_periodo', $periodo->id)->orWhere('ms.id_periodo', $periodo->id)
+                ->orWhere(fn($s) => $s->whereNotNull('detalle_comprobantes.id_saldo_anterior')->whereBetween('ci.fecha_pago', [
+                    $periodo->fecha_inicio->format('Y-m-d'), $periodo->fecha_fin->format('Y-m-d'),
+                ]))));
 
         // Ingresos por forma de pago
         $ingresosPorForma = $lineas()
@@ -233,7 +247,8 @@ class ReporteController extends Controller
 
         $totalIngresos = $ingresosPorForma->sum('total');
         $totalMultas   = (float) $lineas()->where('detalle_comprobantes.tipo_rubro', 'Multa')->sum('detalle_comprobantes.monto_cobrado');
-        $totalCuotas   = $totalIngresos - $totalMultas;
+        $totalAnteriores = (float) $lineas()->whereNotNull('detalle_comprobantes.id_saldo_anterior')->sum('detalle_comprobantes.monto_cobrado');
+        $totalCuotas   = $totalIngresos - $totalMultas - $totalAnteriores;
         $totalEgresos  = $filtrarEgresos(Egreso::query())->sum('monto');
         $saldo         = $totalIngresos - $totalEgresos;
 
@@ -253,6 +268,7 @@ class ReporteController extends Controller
                 'total_ingresos'   => number_format($totalIngresos, 2, '.', ''),
                 'total_cuotas'     => number_format($totalCuotas, 2, '.', ''),
                 'total_multas'     => number_format($totalMultas, 2, '.', ''),
+                'total_saldos_anteriores' => number_format($totalAnteriores, 2, '.', ''),
                 'total_egresos'    => number_format($totalEgresos, 2, '.', ''),
                 'saldo_disponible' => number_format($saldo, 2, '.', ''),
                 'por_forma_pago'   => [

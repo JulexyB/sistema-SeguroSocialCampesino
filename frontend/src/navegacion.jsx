@@ -2,7 +2,7 @@ import {
   AppstoreOutlined, TeamOutlined, WalletOutlined, WarningOutlined,
   FallOutlined, BarChartOutlined, UserOutlined, SafetyCertificateOutlined,
   BellOutlined, FileTextOutlined, AlertOutlined, InfoCircleOutlined, ClockCircleOutlined,
-  HistoryOutlined, SettingOutlined, CalendarOutlined, ScheduleOutlined,
+  HistoryOutlined, SettingOutlined, CalendarOutlined, ScheduleOutlined, BookOutlined,
 } from '@ant-design/icons';
 
 // Rutas del menú lateral, agrupadas por sección y filtradas por rol
@@ -15,6 +15,7 @@ export const RUTAS = {
   '/reuniones':          { label: 'Reuniones', icon: <ScheduleOutlined />, roles: ['Directiva', 'Secretaria'], grupo: 'Gestión' },
   '/notificaciones':     { label: 'Notificaciones', icon: <BellOutlined />, roles: ['Directiva', 'Secretaria'], grupo: 'Gestión' },
   '/comprobantes':       { label: 'Comprobantes', icon: <FileTextOutlined />, roles: ['Directiva', 'Secretaria'], grupo: 'Finanzas' },
+  '/saldos-anteriores':  { label: 'Saldos anteriores', icon: <BookOutlined />, roles: ['Directiva', 'Secretaria'], grupo: 'Finanzas' },
   '/egresos':            { label: 'Egresos', icon: <FallOutlined />, roles: ['Directiva', 'Secretaria'], grupo: 'Finanzas' },
   '/balance':            { label: 'Balance', icon: <BarChartOutlined />, roles: ['Directiva'], grupo: 'Finanzas' },
   '/usuarios':           { label: 'Usuarios', icon: <SafetyCertificateOutlined />, roles: ['Directiva', 'Secretaria'], grupo: 'Administración' },

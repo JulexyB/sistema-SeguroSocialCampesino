@@ -42,6 +42,11 @@ export const guardarAsistencia = (id, asistencias) => api.put(`/reuniones/${id}/
 export const cerrarReunion = (id, monto_multa) => api.post(`/reuniones/${id}/cerrar`, { monto_multa });
 export const cancelarReunion = (id) => api.post(`/reuniones/${id}/cancelar`);
 export const anularMulta = (id, motivo) => api.post(`/multas/${id}/anular`, { motivo });
+
+// ── Saldos anteriores (deudas del cuaderno) ─────────────────────────────
+export const getSaldosAnteriores = () => api.get('/saldos-anteriores');
+export const guardarSaldosAnteriores = (data) => api.post('/saldos-anteriores', data);
+export const anularSaldoAnterior = (id, motivo) => api.post(`/saldos-anteriores/${id}/anular`, { motivo });
 export const abrirCertificado = (id) => {
   const q = new URLSearchParams({ token: localStorage.getItem('token') || '' });
   window.open(`${api.defaults.baseURL}/socios/${id}/certificado?${q}`, '_blank');

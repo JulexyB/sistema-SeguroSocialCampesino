@@ -8,7 +8,7 @@ import {
   ArrowLeftOutlined, DollarOutlined, SendOutlined, WhatsAppOutlined, EditOutlined,
   SwapOutlined, MoreOutlined, WalletOutlined, CheckCircleOutlined, CalendarOutlined,
   WarningOutlined, MobileOutlined, PrinterOutlined, UserSwitchOutlined, FileExcelOutlined,
-  SafetyCertificateOutlined, IdcardOutlined, DownOutlined,
+  SafetyCertificateOutlined, IdcardOutlined, DownOutlined, BookOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -82,6 +82,7 @@ export default function SocioFicha() {
   }
 
   const { socio, resumen, cuotas, comprobantes, avisos, historial } = datos;
+  const saldoAnterior = datos.saldo_anterior;
   const anios = [...new Set([new Date().getFullYear(), ...cuotas.map((c) => c.anio)])].sort((a, b) => b - a);
   const delAnio = Object.fromEntries(cuotas.filter((c) => c.anio === anio).map((c) => [c.mes, c]));
 
@@ -302,6 +303,7 @@ export default function SocioFicha() {
             ? [
               resumen.pendientes && `${resumen.pendientes} ${resumen.pendientes === 1 ? 'cuota' : 'cuotas'}`,
               resumen.multas_pendientes && `${resumen.multas_pendientes} ${resumen.multas_pendientes === 1 ? 'multa' : 'multas'} (${money(resumen.deuda_multas)})`,
+              resumen.deuda_anterior > 0 && `saldo anterior (${money(resumen.deuda_anterior)})`,
             ].filter(Boolean).join(' + ')
             : 'Al día con sus pagos'} />
         <StatCard label="Cuotas vencidas" value={resumen.vencidas} icon={<WarningOutlined />} tone={resumen.vencidas ? 'danger' : 'neutral'}
@@ -318,6 +320,21 @@ export default function SocioFicha() {
               label: 'Estado de cuenta',
               children: (
                 <>
+                  {saldoAnterior && (
+                    <div className={`saldo-anterior-ficha ${saldoAnterior.estado === 'Pagado' ? 'pagado' : ''}`}>
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <div className="t"><BookOutlined /> Saldo anterior (del cuaderno)</div>
+                        <div className="d">{saldoAnterior.descripcion}</div>
+                      </div>
+                      <div className="cifras">
+                        <div><span>Registrado</span><b className="num">{money(saldoAnterior.monto_original)}</b></div>
+                        <div><span>Abonado</span><b className="num">{money(saldoAnterior.abonado)}</b></div>
+                        <div><span>Debe</span><b className="num" style={{ color: parseFloat(saldoAnterior.saldo_pendiente) > 0 ? colors.danger : colors.success }}>{money(saldoAnterior.saldo_pendiente)}</b></div>
+                      </div>
+                      <Pill estado={saldoAnterior.estado} />
+                      <Button size="small" onClick={() => navigate('/saldos-anteriores')}>Gestionar</Button>
+                    </div>
+                  )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
                     <b>Pagos por mes</b>
                     {anios.length > 1 && <Segmented value={anio} onChange={setAnio} options={anios} />}

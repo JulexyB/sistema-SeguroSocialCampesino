@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../src/context/AuthContext.js';
 import {
-  getMiPerfil, getMisCuotas, getMisNotificaciones, getMisComprobantes, getMisMultas,
+  getMiPerfil, getMisCuotas, getMisNotificaciones, getMisComprobantes, getMisMultas, getMiSaldoAnterior,
 } from '../../src/services/servicios.js';
 import { verRecibo as abrirRecibo } from '../../src/recibos.js';
 import { escucharContador } from '../../src/notificaciones.js';
@@ -56,19 +56,21 @@ export default function Inicio() {
   const [noLeidas, setNoLeidas] = useState(0);
   const [multas, setMultas] = useState([]);
   const deudaMultasRef = useRef(0);
+  const [saldosAnt, setSaldosAnt] = useState([]);   // deuda que venía del cuaderno
 
   useEffect(() => escucharContador(setNoLeidas), []);
   useFocusEffect(useCallback(() => { cargar(); }, []));
 
   async function cargar() {
-    const [p, c, n, r, m] = await Promise.allSettled([
-      getMiPerfil(), getMisCuotas(), getMisNotificaciones(), getMisComprobantes(), getMisMultas(),
+    const [p, c, n, r, m, sa] = await Promise.allSettled([
+      getMiPerfil(), getMisCuotas(), getMisNotificaciones(), getMisComprobantes(), getMisMultas(), getMiSaldoAnterior(),
     ]);
     if (p.status === 'fulfilled') setPerfil(p.value.data);
     if (c.status === 'fulfilled') setCuotas(c.value.data);
     if (n.status === 'fulfilled') setAviso(n.value.data.notificaciones?.[0] || null);
     if (r.status === 'fulfilled') setRecibo(r.value.data?.[0] || null);
     if (m.status === 'fulfilled') setMultas(m.value.data || []);
+    if (sa.status === 'fulfilled') setSaldosAnt(sa.value.data || []);
     setSinConexion([p, c, n, r].every((x) => x.status === 'rejected'));
     setCargando(false);
     setRefreshing(false);
@@ -100,6 +102,19 @@ export default function Inicio() {
     });
   }
 
+  function pagarAnterior(monto) {
+    router.push({
+      pathname: '/pagar',
+      params: {
+        monto: String(monto),
+        periodo: 'Saldo anterior',
+        categoria: 'Saldo anterior',
+        cedula: perfil?.cedula || usuario?.cedula || '',
+        nombres: perfil?.nombres_completos || usuario?.nombres_completos || '',
+      },
+    });
+  }
+
   function verRecibo(id, numero) {
     abrirRecibo(id, numero).catch(() => Alert.alert('Error', 'No se pudo abrir el recibo. Revisa tu conexión.'));
   }
@@ -121,7 +136,9 @@ export default function Inicio() {
   const multasPend = multas.filter((m) => m.estado_cobro === 'Pendiente');
   const deudaMultas = multasPend.reduce((a, m) => a + parseFloat(m.monto || 0), 0);
   deudaMultasRef.current = deudaMultas;
-  const deuda = pendientes.reduce((a, c) => a + parseFloat(c.saldo_pendiente || 0), 0) + deudaMultas;
+  const anterior = saldosAnt.find((x) => x.estado === 'Pendiente' || x.estado === 'Parcial');
+  const deudaAnterior = anterior ? parseFloat(anterior.saldo_pendiente || 0) : 0;
+  const deuda = pendientes.reduce((a, c) => a + parseFloat(c.saldo_pendiente || 0), 0) + deudaMultas + deudaAnterior;
   const proxima = pendientes[0];
   const dias = proxima ? diasHasta(proxima.fecha_vencimiento) : null;
   const vencidas = pendientes.filter((c) => String(c.fecha_vencimiento).slice(0, 10) < hoy).length;
@@ -197,9 +214,15 @@ export default function Inicio() {
                   </Text>
                 </View>
               ) : null}
+              {anterior ? (
+                <View style={[s.chip, { backgroundColor: tones.warning.bg }]}>
+                  <Ionicons name="book-outline" size={15} color={colors.warning} />
+                  <Text style={[s.chipText, { color: colors.warning }]}>Saldo anterior: {money(deudaAnterior)}</Text>
+                </View>
+              ) : null}
               <Button
                 title="Pagar ahora" icon="card-outline" style={{ marginTop: 16 }}
-                onPress={() => (proxima ? pagar(proxima) : pagarMultas())}
+                onPress={() => (proxima ? pagar(proxima) : multasPend.length ? pagarMultas() : pagarAnterior(deudaAnterior))}
               />
             </>
           ) : (
@@ -209,11 +232,34 @@ export default function Inicio() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.estadoMonto, { color: colors.success, fontSize: 24 }]}>¡Estás al día!</Text>
-                <Text style={s.estadoSub}>No tienes cuotas ni multas pendientes. Gracias por tu puntualidad.</Text>
+                <Text style={s.estadoSub}>No tienes cuotas, multas ni saldos pendientes. Gracias por tu puntualidad.</Text>
               </View>
             </View>
           )}
         </Card>
+
+        {/* Saldo anterior (lo que debía antes de usar el sistema) */}
+        {anterior ? (
+          <>
+            <SectionTitle>Saldo anterior</SectionTitle>
+            <Card>
+              <View style={s.multa}>
+                <View style={[s.avisoIcon, { backgroundColor: tones.warning.bg }]}>
+                  <Ionicons name="book-outline" size={20} color={colors.warning} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.avisoTitulo} numberOfLines={3}>{anterior.descripcion}</Text>
+                  <Text style={s.avisoFecha}>
+                    {parseFloat(anterior.abonado) > 0
+                      ? `Has abonado ${money(anterior.abonado)} de ${money(anterior.monto_original)}`
+                      : 'Puedes pagarlo completo o por partes en la oficina'}
+                  </Text>
+                </View>
+                <Text style={[s.avisoTitulo, { color: colors.warning }]}>{money(deudaAnterior)}</Text>
+              </View>
+            </Card>
+          </>
+        ) : null}
 
         {/* Multas por inasistencia */}
         {multasPend.length ? (

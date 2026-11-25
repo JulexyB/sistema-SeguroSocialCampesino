@@ -98,27 +98,26 @@ class ImportarSociosTest extends TestCase
         ], 'formato comuna.xlsx');
 
         $r = $this->enviar($archivo())->assertOk()
-            ->assertJsonPath('resumen.total', 5)->assertJsonPath('resumen.nuevos', 4)->assertJsonPath('resumen.errores', 1)
+            ->assertJsonPath('resumen.total', 5)->assertJsonPath('resumen.nuevos', 5)->assertJsonPath('resumen.errores', 0)
             ->assertJsonPath('hojas_sin_datos', ['SSC']);
 
         $hojas = collect($r->json('hojas'))->keyBy('nombre');
         $this->assertSame('Comuneros', $hojas['SOLO COMUNEROS']['categoria']);
         $this->assertSame('Comuneros y Seguridad Social', $hojas['SSC Y COMUNEROS']['categoria']);
         $this->assertSame('Jubilado - Seguro Social Campesino', $hojas['JUBILADOS SSC']['categoria']);
-        $this->assertNull($hojas['SEGURO Y COMUNA JUVILADOS']['id_categoria']);
-        $this->assertStringContainsString('no coincide', $hojas['SEGURO Y COMUNA JUVILADOS']['problema']);
+        $this->assertSame('Jubilado - Comuneros', $hojas['SEGURO Y COMUNA JUVILADOS']['categoria']); // así la llama la organización
 
         $filas = collect($r->json('filas'));
         $this->assertSame(['1971-07-26', '1971-06-18', '1978-09-27', '1948-12-01', '1949-07-05'], $filas->pluck('datos.fecha_nacimiento')->all());
         $this->assertSame([4, 5, 4, 4, 4], $filas->pluck('fila')->all()); // número de fila real de Excel
         $this->assertSame(['fecha_nacimiento', 'genero', 'lugar_nacimiento', 'telefono', 'correo_personal'], array_values(array_diff(array_keys($r->json('columnas.detectadas')), ['cedula', 'nombres_completos'])));
 
-        // Se elige a mano la categoría de la hoja que no se reconoció, y se importa todo
+        // La categoría de una hoja también se puede elegir a mano: aquí se cambia y se vuelve a la sugerida
+        $jubSsc = CategoriaSocio::where('nombre_categoria', 'Jubilado - Seguro Social Campesino')->value('id');
+        $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $jubSsc])])
+            ->assertOk()->assertJsonPath('hojas.3.origen', 'elegida')->assertJsonPath('hojas.3.categoria', 'Jubilado - Seguro Social Campesino');
         $jubCom = CategoriaSocio::where('nombre_categoria', 'Jubilado - Comuneros')->value('id');
-        $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $jubCom])])
-            ->assertOk()->assertJsonPath('resumen.errores', 0);
-        $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $jubCom]), 'confirmar' => 1])
-            ->assertCreated()->assertJsonPath('importados', 5);
+        $this->enviar($archivo(), ['confirmar' => 1])->assertCreated()->assertJsonPath('importados', 5);
 
         $felix = Socio::where('cedula', self::cedula('130991905'))->first();
         $this->assertSame($jubCom, $felix->id_categoria_actual);

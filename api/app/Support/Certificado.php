@@ -10,14 +10,18 @@ use App\Models\Socio;
 /** Certificado de no adeudar */
 class Certificado
 {
-    /** Deuda pendiente del socio: cuotas + multas */
+    /** Deuda pendiente del socio: cuotas + multas + saldo anterior (del cuaderno) */
     public static function deuda(Socio $socio): array
     {
         $cuotas = (float) CuotaMensual::where('id_socio', $socio->id)
             ->whereIn('estado_cobro', ['Pendiente', 'Parcial', 'Mora'])->sum('saldo_pendiente');
         $multas = (float) MultaSancion::where('id_socio', $socio->id)
             ->where('estado_cobro', 'Pendiente')->sum('monto');
-        return ['cuotas' => round($cuotas, 2), 'multas' => round($multas, 2), 'total' => round($cuotas + $multas, 2)];
+        $anterior = \App\Models\SaldoAnterior::deudaDe($socio->id);
+        return [
+            'cuotas' => round($cuotas, 2), 'multas' => round($multas, 2), 'anterior' => $anterior,
+            'total'  => round($cuotas + $multas + $anterior, 2),
+        ];
     }
 
     /** Código de verificación: identifica socio, día de emisión y una huella que no se puede adivinar */
@@ -35,8 +39,9 @@ class Certificado
         }
         $deuda = self::deuda($socio);
         if ($deuda['total'] > 0) {
-            throw new \DomainException(sprintf('El socio tiene deudas pendientes por $%s (cuotas $%s, multas $%s).',
-                number_format($deuda['total'], 2), number_format($deuda['cuotas'], 2), number_format($deuda['multas'], 2)));
+            throw new \DomainException(sprintf('El socio tiene deudas pendientes por $%s (cuotas $%s, multas $%s%s).',
+                number_format($deuda['total'], 2), number_format($deuda['cuotas'], 2), number_format($deuda['multas'], 2),
+                $deuda['anterior'] > 0 ? ', saldo anterior $' . number_format($deuda['anterior'], 2) : ''));
         }
 
         $socio->loadMissing('categoria');

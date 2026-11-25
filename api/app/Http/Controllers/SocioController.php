@@ -41,6 +41,7 @@ class SocioController extends Controller
             'cuotas_pendientes' => $cuotasPendientes,
             'multas_pendientes' => \App\Models\MultaSancion::where('id_socio', $socio->id)
                 ->where('estado_cobro', 'Pendiente')->orderBy('fecha_emision')->get(),
+            'saldo_anterior' => \App\Models\SaldoAnterior::vigenteDe($socio->id),
         ]);
     }
 
@@ -131,13 +132,17 @@ class SocioController extends Controller
         $multasPendientes = $multas->where('estado_cobro', 'Pendiente');
         $deudaCuotas = round($pendientes->sum(fn($c) => (float) $c['saldo_pendiente']), 2);
         $deudaMultas = round($multasPendientes->sum(fn($m) => (float) $m['monto']), 2);
+        $saldoAnterior = \App\Models\SaldoAnterior::where('id_socio', $id)->whereIn('estado', ['Pendiente', 'Parcial', 'Pagado'])->latest('id')->first();
+        $deudaAnterior = $saldoAnterior && in_array($saldoAnterior->estado, \App\Models\SaldoAnterior::VIGENTES, true)
+            ? round((float) $saldoAnterior->saldo_pendiente, 2) : 0.0;
 
         return response()->json([
             'socio'        => $socio,
             'resumen'      => [
-                'deuda'        => round($deudaCuotas + $deudaMultas, 2),
+                'deuda'        => round($deudaCuotas + $deudaMultas + $deudaAnterior, 2),
                 'deuda_cuotas' => $deudaCuotas,
                 'deuda_multas' => $deudaMultas,
+                'deuda_anterior' => $deudaAnterior,
                 'multas_pendientes' => $multasPendientes->count(),
                 'pendientes'   => $pendientes->count(),
                 'vencidas'     => $pendientes->filter(fn($c) => $c['fecha_vencimiento'] < now()->toDateString())->count(),
@@ -148,6 +153,7 @@ class SocioController extends Controller
             'comprobantes' => $comprobantes,
             'avisos'       => $avisos,
             'historial'    => $historial,
+            'saldo_anterior' => $saldoAnterior,
             'multas'       => $multas->values(),
         ]);
     }

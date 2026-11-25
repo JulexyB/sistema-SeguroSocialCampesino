@@ -214,6 +214,7 @@ class SocioController extends Controller
             'id_categoria_defecto'  => 'nullable|integer|exists:categoria_socios,id',
             'fecha_ingreso_defecto' => 'nullable|date|before_or_equal:today',
             'confirmar'             => 'nullable|boolean',
+            'completar'             => 'nullable|boolean', // llenar datos vacíos de socios ya registrados
             'categorias_hojas'      => 'nullable|json', // {"NOMBRE DE HOJA": id_categoria}
         ], [
             'archivo.required' => 'Selecciona el archivo de Excel',
@@ -252,18 +253,30 @@ class SocioController extends Controller
             return response()->json($revision);
         }
 
-        $creados = $importador->importar($revision);
+        ['creados' => $creados, 'completados' => $completados] = $importador->importar($revision, $request->boolean('completar'));
+        $nombreArchivo = $archivo->getClientOriginalName();
         if ($creados > 0) {
             Auditoria::registrar('Socios', 'Socios importados',
-                "{$creados} socios importados desde el archivo \"{$archivo->getClientOriginalName()}\""
+                "{$creados} socios importados desde el archivo \"{$nombreArchivo}\""
                 . ($revision['resumen']['errores'] ? " ({$revision['resumen']['errores']} filas con errores no se importaron)" : ''),
                 null, $revision['resumen']);
         }
+        if ($completados > 0) {
+            Auditoria::registrar('Socios', 'Datos completados desde Excel',
+                "Se completaron datos vacíos de {$completados} socios ya registrados con el archivo \"{$nombreArchivo}\"",
+                null, ['completados' => $completados]);
+        }
+
+        $partes = array_filter([
+            $creados ? "se importaron {$creados} socios" : null,
+            $completados ? "se completaron los datos de {$completados}" : null,
+        ]);
 
         return response()->json([
-            'mensaje'   => $creados ? "Se importaron {$creados} socios" : 'No había socios nuevos para importar',
-            'importados' => $creados,
-            'resumen'   => $revision['resumen'],
+            'mensaje'     => $partes ? ucfirst(implode(' y ', $partes)) : 'No había socios nuevos ni datos por completar',
+            'importados'  => $creados,
+            'completados' => $completados,
+            'resumen'     => $revision['resumen'],
         ], $creados ? 201 : 200);
     }
 

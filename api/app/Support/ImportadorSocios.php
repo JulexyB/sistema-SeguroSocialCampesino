@@ -31,6 +31,12 @@ class ImportadorSocios
         'fecha_ingreso'     => 'Fecha de ingreso',
     ];
 
+    /** Datos que se pueden completar en socios ya registrados (solo si están vacíos) */
+    public const COMPLETABLES = [
+        'telefono' => 'Teléfono', 'direccion' => 'Dirección', 'correo_personal' => 'Correo',
+        'fecha_nacimiento' => 'Fecha de nacimiento', 'genero' => 'Género', 'lugar_nacimiento' => 'Lugar de nacimiento',
+    ];
+
     private const MESES = [
         'ene' => 1, 'jan' => 1, 'feb' => 2, 'mar' => 3, 'abr' => 4, 'apr' => 4, 'may' => 5, 'jun' => 6,
         'jul' => 7, 'ago' => 8, 'aug' => 8, 'sep' => 9, 'set' => 9, 'oct' => 10, 'nov' => 11, 'dic' => 12, 'dec' => 12,
@@ -55,7 +61,7 @@ class ImportadorSocios
     /** Revisa todas las hojas sin guardar nada */
     public function revisar(array $hojas): array
     {
-        $existentes = Socio::pluck('nombres_completos', 'cedula');
+        $existentes = Socio::get(['id', 'cedula', 'nombres_completos', ...array_keys(self::COMPLETABLES)])->keyBy('cedula');
         $vistas = [];          // cédula => dónde apareció primero
         $resultado = [];
         $infoHojas = [];
@@ -84,14 +90,24 @@ class ImportadorSocios
 
                 $fila = $this->revisarFila($nombreHoja, $i + 1, $valor, $nombre, $hoja);
 
-                if ($fila['estado'] !== 'error') {
-                    $cedula = $fila['datos']['cedula'];
+                $cedula = $fila['datos']['cedula'];
+                if (self::cedulaValida($cedula)) {
                     if (isset($vistas[$cedula])) {
                         $fila['estado'] = 'error';
                         $fila['problemas'][] = "Cédula repetida: ya aparece en {$vistas[$cedula]}";
-                    } elseif ($existentes->has($cedula)) {
+                    } elseif ($registrado = $existentes->get($cedula)) {
+                        // Ya registrado: no se crea; solo se pueden completar sus datos vacíos
                         $fila['estado'] = 'existente';
-                        $fila['avisos'][] = 'Ya está registrado como ' . $existentes[$cedula];
+                        $fila['problemas'] = [];
+                        $fila['avisos'] = ['Ya está registrado como ' . $registrado->nombres_completos];
+                        $fila['id_socio'] = $registrado->id;
+                        $fila['completar'] = array_keys(array_filter(self::COMPLETABLES, fn($n, $campo) =>
+                            ($registrado->{$campo} === null || $registrado->{$campo} === '') && $fila['datos'][$campo] !== null,
+                            ARRAY_FILTER_USE_BOTH));
+                        if ($fila['completar']) {
+                            $fila['avisos'][] = 'Le faltan datos que están en el archivo: '
+                                . implode(', ', array_map(fn($c) => self::COMPLETABLES[$c], $fila['completar']));
+                        }
                     }
                     $vistas[$cedula] ??= self::ubicacion($nombreHoja, $i + 1);
                 }
@@ -134,6 +150,7 @@ class ImportadorSocios
                 'existentes' => $conteo['existente'] ?? 0,
                 'errores'    => $conteo['error'] ?? 0,
                 'con_avisos' => collect($resultado)->where('estado', 'nuevo')->filter(fn($f) => $f['avisos'])->count(),
+                'por_completar' => collect($resultado)->filter(fn($f) => !empty($f['completar']))->count(),
             ],
             'hojas'           => $infoHojas,
             'hojas_sin_datos' => $sinDatos,
@@ -145,13 +162,32 @@ class ImportadorSocios
         ];
     }
 
-    /** Guarda los socios nuevos (las filas con errores o ya registradas no se tocan) */
-    public function importar(array $revision): int
+    /**
+     * Guarda los socios nuevos y, si se pide, completa los datos vacíos de los ya registrados.
+     * Las filas con errores no se tocan y nunca se reemplaza un dato que ya existe.
+     * @return array{creados: int, completados: int}
+     */
+    public function importar(array $revision, bool $completar = false): array
     {
-        $nuevos = collect($revision['filas'])->where('estado', 'nuevo');
-        if ($nuevos->isEmpty()) return 0;
+        $filas = collect($revision['filas']);
+        $nuevos = $filas->where('estado', 'nuevo');
+        $porCompletar = $completar ? $filas->filter(fn($f) => !empty($f['completar'])) : collect();
 
-        return DB::transaction(function () use ($nuevos) {
+        return DB::transaction(function () use ($nuevos, $porCompletar) {
+            $completados = 0;
+            foreach ($porCompletar as $fila) {
+                $socio = Socio::find($fila['id_socio']);
+                if (!$socio) continue;
+                $cambios = [];
+                foreach ($fila['completar'] as $campo) {
+                    if ($socio->{$campo} === null || $socio->{$campo} === '') $cambios[$campo] = $fila['datos'][$campo];
+                }
+                if ($cambios) {
+                    $socio->update($cambios);
+                    $completados++;
+                }
+            }
+
             $creados = 0;
             foreach ($nuevos as $fila) {
                 $d = $fila['datos'];
@@ -178,7 +214,7 @@ class ImportadorSocios
                 ]);
                 $creados++;
             }
-            return $creados;
+            return ['creados' => $creados, 'completados' => $completados];
         });
     }
 

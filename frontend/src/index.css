@@ -296,3 +296,5 @@ body {
   .import-hoja { grid-template-columns: 1fr; gap: 8px; }
   .import-hoja-origen { justify-self: start; }
 }
+.import-completar { margin: 12px 0; padding: 12px 14px; border: 1px solid #BFDBFE; background: #EFF6FF; border-radius: 12px; }
+.import-completar .s { color: #475569; font-size: 13px; margin: 4px 0 0 24px; }

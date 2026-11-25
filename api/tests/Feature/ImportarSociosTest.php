@@ -162,7 +162,7 @@ class ImportarSociosTest extends TestCase
         ]);
 
         $r = $this->enviar($archivo())->assertOk();
-        $r->assertJsonPath('resumen', ['total' => 6, 'nuevos' => 3, 'existentes' => 0, 'errores' => 3, 'con_avisos' => 1]);
+        $r->assertJsonPath('resumen', ['total' => 6, 'nuevos' => 3, 'existentes' => 0, 'errores' => 3, 'con_avisos' => 1, 'por_completar' => 0]);
         $this->assertSame(0, Socio::count()); // solo revisó
 
         $filas = collect($r->json('filas'))->keyBy('fila');
@@ -269,6 +269,37 @@ class ImportarSociosTest extends TestCase
         $cuenta = $this->cuentaDeSocio($this->crearSocio());
         $this->como($cuenta)->post('/api/socios/importar', ['archivo' => UploadedFile::fake()->create('a.csv', 1)], ['Accept' => 'application/json'])
             ->assertForbidden();
+    }
+
+    public function test_completa_solo_los_datos_vacios_de_socios_ya_registrados(): void
+    {
+        // Socios importados antes de que existieran género y lugar; uno ya tenía su teléfono
+        $ana = $this->crearSocio('Comuneros', ['cedula' => self::cedula('130111222'), 'telefono' => '0990000000']);
+        $luis = $this->crearSocio('Comuneros', ['cedula' => self::cedula('130333444'), 'genero' => 'Masculino']);
+        $archivo = fn() => $this->excel([
+            ['Cédula', 'Nombres', 'Categoría', 'Género', 'Lugar de nacimiento', 'Teléfono'],
+            [self::cedula('130111222'), 'Ana', 'Categoría que no existe', 'F', 'PORTOVIEJO', '0981111111'],
+            [self::cedula('130333444'), 'Luis', 'Comuneros', 'F', '', ''],                                // nada nuevo que completar
+            [self::cedula('130555666'), 'Nuevo', 'Comuneros', 'M', 'Manta', ''],
+        ]);
+
+        $r = $this->enviar($archivo())->assertOk()
+            ->assertJsonPath('resumen.existentes', 2)->assertJsonPath('resumen.errores', 0)   // la categoría mala no importa si ya existe
+            ->assertJsonPath('resumen.nuevos', 1)->assertJsonPath('resumen.por_completar', 1);
+        $this->assertSame(['genero', 'lugar_nacimiento'], $r->json('filas.0.completar'));
+
+        // Sin marcar "completar": solo crea al nuevo
+        $this->enviar($archivo(), ['confirmar' => 1])->assertCreated()->assertJsonPath('completados', 0);
+        $this->assertNull($ana->fresh()->genero);
+
+        $this->enviar($archivo(), ['confirmar' => 1, 'completar' => 1])->assertOk()
+            ->assertJsonPath('importados', 0)->assertJsonPath('completados', 1);
+        $ana->refresh();
+        $this->assertSame('Femenino', $ana->genero);
+        $this->assertSame('Portoviejo', $ana->lugar_nacimiento);
+        $this->assertSame('0990000000', $ana->telefono);          // no se reemplaza lo que ya tenía
+        $this->assertSame('Masculino', $luis->fresh()->genero);  // tampoco aquí
+        $this->assertTrue(Bitacora::where('accion', 'Datos completados desde Excel')->exists());
     }
 
     public function test_genero_y_lugar_de_nacimiento(): void

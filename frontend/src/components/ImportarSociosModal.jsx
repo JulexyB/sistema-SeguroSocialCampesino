@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Modal, Steps, Upload, Button, Select, DatePicker, Alert, Table, Segmented, Result, Form, Row, Col, message,
+  Modal, Steps, Upload, Button, Select, DatePicker, Alert, Table, Segmented, Result, Form, Row, Col, Checkbox, message,
 } from 'antd';
 import {
   CloudUploadOutlined, DownloadOutlined, FileExcelOutlined, CheckCircleOutlined,
@@ -33,14 +33,16 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
   const [filtro, setFiltro] = useState('todos');
   const [cargando, setCargando] = useState(false);
   const [importados, setImportados] = useState(0);
+  const [completados, setCompletados] = useState(0);
+  const [completar, setCompletar] = useState(true);   // llenar datos vacíos de socios ya registrados
   const [categoriasHojas, setCategoriasHojas] = useState({});   // { 'NOMBRE DE HOJA': id_categoria }
 
   function reiniciar() {
-    setPaso(0); setArchivo(null); setRevision(null); setFiltro('todos'); setImportados(0); setCategoriasHojas({});
+    setPaso(0); setArchivo(null); setRevision(null); setFiltro('todos'); setImportados(0); setCompletados(0); setCompletar(true); setCategoriasHojas({});
   }
 
   function cerrar() {
-    if (importados) onImportados?.();
+    if (importados || completados) onImportados?.();
     reiniciar();
     onClose();
   }
@@ -68,6 +70,7 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
     if (fechaDefecto) fd.append('fecha_ingreso_defecto', fechaDefecto.format('YYYY-MM-DD'));
     if (Object.keys(porHoja).length) fd.append('categorias_hojas', JSON.stringify(porHoja));
     if (confirmar) fd.append('confirmar', '1');
+    if (confirmar && completar) fd.append('completar', '1');
     return fd;
   }
 
@@ -91,6 +94,7 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
     try {
       const { data } = await importarSocios(datosFormulario(true));
       setImportados(data.importados);
+      setCompletados(data.completados || 0);
       setPaso(2);
     } catch (err) {
       message.error(err.response?.data?.mensaje || 'No se pudo completar la importación');
@@ -107,6 +111,7 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
   }
 
   const r = revision?.resumen;
+  const aCompletar = completar ? (r?.por_completar || 0) : 0;
   const hojas = revision?.hojas || [];
   const variasHojas = hojas.length > 1 || (hojas.length === 1 && hojas[0].nombre && hojas[0].origen !== 'defecto');
   const opcionesCategoria = categorias.filter((c) => c.estado_activo !== false).map((c) => ({
@@ -139,8 +144,10 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
     <Button key="r" type="primary" disabled={!archivo} loading={cargando} onClick={() => revisar()}>Revisar archivo</Button>,
   ] : paso === 1 ? [
     <Button key="v" icon={<ArrowLeftOutlined />} onClick={() => setPaso(0)}>Elegir otro archivo</Button>,
-    <Button key="i" type="primary" disabled={!r?.nuevos} loading={cargando} onClick={importar}>
-      {r?.nuevos ? `Importar ${r.nuevos} ${r.nuevos === 1 ? 'socio' : 'socios'}` : 'No hay socios nuevos'}
+    <Button key="i" type="primary" disabled={!r?.nuevos && !aCompletar} loading={cargando} onClick={importar}>
+      {r?.nuevos
+        ? `Importar ${r.nuevos} ${r.nuevos === 1 ? 'socio' : 'socios'}${aCompletar ? ` y completar ${aCompletar}` : ''}`
+        : aCompletar ? `Completar datos de ${aCompletar} ${aCompletar === 1 ? 'socio' : 'socios'}` : 'No hay socios nuevos'}
     </Button>,
   ] : [
     <Button key="ok" type="primary" onClick={cerrar}>Listo</Button>,
@@ -270,6 +277,17 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
                 {revision.columnas.faltantes.some((c) => c !== 'Categoría') && '.'}
               </>} />
           )}
+          {r.por_completar > 0 && (
+            <div className="import-completar">
+              <Checkbox checked={completar} onChange={(e) => setCompletar(e.target.checked)}>
+                <b>Completar los datos que faltan en {r.por_completar} {r.por_completar === 1 ? 'socio ya registrado' : 'socios ya registrados'}</b>
+              </Checkbox>
+              <div className="s">
+                Por ejemplo género, lugar de nacimiento o teléfono que el sistema no tiene y que sí están en el archivo.
+                Solo se llenan los datos vacíos: nunca se reemplaza lo que ya está registrado.
+              </div>
+            </div>
+          )}
           {r.errores > 0 && r.nuevos > 0 && (
             <Alert type="info" showIcon style={{ margin: '12px 0' }}
               title="Puedes importar ahora los correctos y luego los demás"
@@ -299,10 +317,14 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
 
       {paso === 2 && (
         <Result status="success"
-          title={importados ? `Se importaron ${importados} ${importados === 1 ? 'socio' : 'socios'}` : 'No había socios nuevos'}
+          title={[
+            importados ? `Se importaron ${importados} ${importados === 1 ? 'socio' : 'socios'}` : null,
+            completados ? `${importados ? 'se completaron' : 'Se completaron'} los datos de ${completados} ${completados === 1 ? 'socio' : 'socios'}` : null,
+          ].filter(Boolean).join(' y ') || 'No había cambios que guardar'}
           subTitle={<>
-            Quedaron como <b>activos</b>: desde el próximo ciclo se les generan cuotas automáticamente.
-            {r?.errores ? ` Las ${r.errores} filas con errores no se importaron.` : ''}
+            {importados > 0 && <>Los nuevos quedaron como <b>activos</b>: desde el próximo ciclo se les generan cuotas automáticamente. </>}
+            {completados > 0 && 'Los datos que ya tenían no se modificaron. '}
+            {r?.errores ? `Las ${r.errores} filas con errores no se importaron.` : ''}
           </>} />
       )}
     </Modal>

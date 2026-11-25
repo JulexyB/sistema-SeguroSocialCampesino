@@ -38,5 +38,5 @@ Schedule::command('cuotas:ciclo')->hourly()->withoutOverlapping();
 
 // Respaldo diario automático (requiere que corra el programador de tareas de Laravel)
 Schedule::command('respaldo:crear --automatico')
-    ->dailyAt(env('RESPALDO_HORA', '23:00'))
+    ->dailyAt(config('respaldos.hora'))
     ->withoutOverlapping();

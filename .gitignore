@@ -44,3 +44,7 @@ mobile/.git-respaldo/
 Thumbs.db
 .idea/
 .vscode/
+
+# Paquetes y copias de datos para subir al servidor (contienen datos personales)
+deploy/salida/
+*.dump

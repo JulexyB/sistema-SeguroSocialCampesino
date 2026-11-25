@@ -14,8 +14,8 @@ class RespaldoController extends Controller
         $ultimoAuto = Bitacora::where('modulo', 'Respaldos')->where('accion', 'Respaldo automático')->latest('id')->first();
         return response()->json([
             'respaldos'          => Respaldo::listar(),
-            'conservar'          => (int) env('RESPALDOS_CONSERVAR', 30),
-            'hora_automatica'    => env('RESPALDO_HORA', '23:00'),
+            'conservar'          => config('respaldos.conservar'),
+            'hora_automatica'    => config('respaldos.hora'),
             'ultimo_automatico'  => $ultimoAuto?->created_at?->format('Y-m-d H:i'),
         ]);
     }

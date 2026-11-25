@@ -22,7 +22,7 @@ class Respaldo
     /** Ruta de pg_dump: variable PG_DUMP_PATH, o búsqueda en las carpetas habituales de PostgreSQL */
     public static function pgDump(): string
     {
-        if ($ruta = env('PG_DUMP_PATH')) return $ruta;
+        if ($ruta = config('respaldos.pg_dump')) return $ruta;
         $candidatos = array_merge(
             glob('C:\\Program Files\\PostgreSQL\\*\\bin\\pg_dump.exe') ?: [],
             ['/usr/bin/pg_dump', '/usr/local/bin/pg_dump']
@@ -65,7 +65,7 @@ class Respaldo
     /** Conserva solo los N respaldos más recientes (RESPALDOS_CONSERVAR, por defecto 30) */
     public static function limpiarAntiguos(): void
     {
-        $conservar = max(3, (int) env('RESPALDOS_CONSERVAR', 30));
+        $conservar = max(3, (int) config('respaldos.conservar'));
         $archivos = self::listar();
         foreach (array_slice($archivos, $conservar) as $a) {
             @unlink(self::carpeta() . DIRECTORY_SEPARATOR . $a['nombre']);

@@ -12,12 +12,21 @@
         "EXPO_PUBLIC_API_URL": "http://192.168.90.19:8000/api"
       }
     },
+    "apk": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.TU-DOMINIO.com/api"
+      }
+    },
     "production": {
       "android": {
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://CAMBIAR-POR-EL-DOMINIO-DEL-SERVIDOR/api"
+        "EXPO_PUBLIC_API_URL": "https://api.TU-DOMINIO.com/api"
       }
     }
   }

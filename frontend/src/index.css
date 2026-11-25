@@ -318,3 +318,7 @@ body {
 .saldo-anterior-ficha .d { color: #64748B; font-size: 13px; margin-top: 2px; }
 .saldo-anterior-ficha .cifras { display: flex; gap: 20px; }
 .saldo-anterior-ficha .cifras span { display: block; font-size: 11px; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Logo del Seguro Social Campesino en el recuadro de marca */
+.brand-mark.brand-logo { background: #fff; padding: 4px; box-shadow: 0 6px 16px -6px rgba(10,37,64,0.45); }
+.brand-mark.brand-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }

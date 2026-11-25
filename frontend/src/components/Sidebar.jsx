@@ -1,3 +1,4 @@
+import logoSimbolo from '../assets/logo-simbolo.png';
 import { Menu, Tooltip } from 'antd';
 import { LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -34,7 +35,7 @@ export default function Sidebar({ collapsed, onToggle, onNavigate, width, showTo
       {/* Marca */}
       <div style={{ ...styles.brandRow, justifyContent: collapsed ? 'center' : 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-          <div className="brand-mark">SSC</div>
+          <div className="brand-mark brand-logo"><img src={logoSimbolo} alt="Seguro Social Campesino" /></div>
           {!collapsed && (
             <div style={{ minWidth: 0 }}>
               <div style={styles.brandTitle}>{org.org_nombre}</div>

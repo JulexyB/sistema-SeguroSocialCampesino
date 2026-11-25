@@ -1,3 +1,4 @@
+import logoSimbolo from '../assets/logo-simbolo.png';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Form, Input, Button, Alert } from 'antd';
@@ -44,7 +45,7 @@ export default function Login() {
       <section className="login-hero">
         <div className="grid-bg" />
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="brand-mark">SSC</div>
+          <div className="brand-mark brand-logo"><img src={logoSimbolo} alt="Seguro Social Campesino" /></div>
           <div>
             <div style={{ fontWeight: 700, fontSize: 15 }}>{org.org_nombre}</div>
             <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.6)' }}>{[org.org_sector, org.org_parroquia].filter(Boolean).join(' · ')}</div>
@@ -75,7 +76,7 @@ export default function Login() {
       {/* Formulario */}
       <section className="login-panel">
         <div className="login-form page-enter">
-          <div className="brand-mark" style={{ width: 52, height: 52, fontSize: 15, borderRadius: 15, marginBottom: 28 }}>SSC</div>
+          <div className="brand-mark brand-logo" style={{ width: 64, height: 64, borderRadius: 18, marginBottom: 28 }}><img src={logoSimbolo} alt="Seguro Social Campesino" /></div>
           <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>Bienvenido de nuevo</h1>
           <p style={{ color: '#64748B', margin: '8px 0 28px', fontSize: 14.5 }}>
             Ingresa con tu correo institucional para continuar.

@@ -298,3 +298,13 @@ body {
 }
 .import-completar { margin: 12px 0; padding: 12px 14px; border: 1px solid #BFDBFE; background: #EFF6FF; border-radius: 12px; }
 .import-completar .s { color: #475569; font-size: 13px; margin: 4px 0 0 24px; }
+
+/* Ficha: "Más información" en la cabecera */
+.ficha-mas { padding: 0; height: auto; margin-top: 10px; font-weight: 600; }
+.ficha-mas-falta { color: #B45309; font-weight: 500; margin-left: 2px; }
+.ficha-mas-flecha { font-size: 11px; transition: transform .2s ease; }
+.ficha-mas-flecha.abierta { transform: rotate(180deg); }
+.ficha-detalle { flex-basis: 100%; border-top: 1px solid #EEF1F6; padding-top: 8px; animation: ficha-abrir .18s ease-out; }
+.ficha-detalle-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 14px; color: #64748B; font-size: 13px; }
+@keyframes ficha-abrir { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ficha-detalle { animation: none; } .ficha-mas-flecha { transition: none; } }

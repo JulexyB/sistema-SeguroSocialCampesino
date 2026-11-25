@@ -8,7 +8,7 @@ import {
   ArrowLeftOutlined, DollarOutlined, SendOutlined, WhatsAppOutlined, EditOutlined,
   SwapOutlined, MoreOutlined, WalletOutlined, CheckCircleOutlined, CalendarOutlined,
   WarningOutlined, MobileOutlined, PrinterOutlined, UserSwitchOutlined, FileExcelOutlined,
-  SafetyCertificateOutlined,
+  SafetyCertificateOutlined, IdcardOutlined, DownOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -45,6 +45,7 @@ export default function SocioFicha() {
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [modal, setModal] = useState(null); // 'editar' | 'categoria' | 'notificar' | 'cobrar'
   const [guardando, setGuardando] = useState(false);
+  const [verMas, setVerMas] = useState(false); // datos personales desplegados en la cabecera
   const [formEditar] = Form.useForm();
   const [formCategoria] = Form.useForm();
   const [formAviso] = Form.useForm();
@@ -83,6 +84,10 @@ export default function SocioFicha() {
   const { socio, resumen, cuotas, comprobantes, avisos, historial } = datos;
   const anios = [...new Set([new Date().getFullYear(), ...cuotas.map((c) => c.anio)])].sort((a, b) => b - a);
   const delAnio = Object.fromEntries(cuotas.filter((c) => c.anio === anio).map((c) => [c.mes, c]));
+
+  // Datos personales opcionales que aún no se han registrado
+  const faltantes = ['telefono', 'correo_personal', 'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'direccion']
+    .filter((k) => !socio[k]).length;
 
   // ── Acciones ───────────────────────────────────────────────────────────
   function abrirEditar() {
@@ -243,6 +248,11 @@ export default function SocioFicha() {
               ? <Pill tone="success" dot={false}><MobileOutlined /> Usa la app</Pill>
               : <Pill tone="neutral" dot={false}>Sin cuenta en la app</Pill>}
           </div>
+          <Button type="link" className="ficha-mas" onClick={() => setVerMas((v) => !v)} aria-expanded={verMas}>
+            <IdcardOutlined /> {verMas ? 'Ocultar información' : 'Más información'}
+            {!verMas && faltantes > 0 && <span className="ficha-mas-falta">· faltan {faltantes} {faltantes === 1 ? 'dato' : 'datos'}</span>}
+            <DownOutlined className={`ficha-mas-flecha${verMas ? ' abierta' : ''}`} />
+          </Button>
         </div>
         <div className="ficha-acciones">
           <Button type="primary" size="large" icon={<DollarOutlined />} disabled={resumen.deuda <= 0} onClick={() => setModal('cobrar')}>
@@ -263,6 +273,26 @@ export default function SocioFicha() {
             <Button size="large" icon={<MoreOutlined />} aria-label="Más acciones" />
           </Dropdown>
         </div>
+
+        {verMas && (
+          <div className="ficha-detalle">
+            <div className="info-grid">
+              <InfoItem label="Cédula">{socio.cedula}</InfoItem>
+              <InfoItem label="Teléfono">{socio.telefono}</InfoItem>
+              <InfoItem label="Correo personal">{socio.correo_personal}</InfoItem>
+              <InfoItem label="Fecha de nacimiento">{socio.fecha_nacimiento && `${formatFecha(socio.fecha_nacimiento)} · ${edad(socio.fecha_nacimiento)} años`}</InfoItem>
+              <InfoItem label="Género">{socio.genero}</InfoItem>
+              <InfoItem label="Lugar de nacimiento">{socio.lugar_nacimiento}</InfoItem>
+              <InfoItem label="Dirección">{socio.direccion}</InfoItem>
+              <InfoItem label="Fecha de ingreso">{formatFecha(socio.fecha_ingreso)}</InfoItem>
+              <InfoItem label="Categoría">{`${socio.nombre_categoria} · ${money(socio.cuota_mensual)}/mes`}</InfoItem>
+            </div>
+            <div className="ficha-detalle-pie">
+              <span>{faltantes > 0 ? `Los datos con «—» no están registrados todavía.` : 'Todos los datos personales están completos.'}</span>
+              <Button icon={<EditOutlined />} onClick={abrirEditar}>{faltantes > 0 ? 'Completar datos' : 'Editar datos'}</Button>
+            </div>
+          </div>
+        )}
       </div>
 
       <StatGrid>

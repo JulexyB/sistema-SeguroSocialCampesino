@@ -32,9 +32,10 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
   const [filtro, setFiltro] = useState('todos');
   const [cargando, setCargando] = useState(false);
   const [importados, setImportados] = useState(0);
+  const [categoriasHojas, setCategoriasHojas] = useState({});   // { 'NOMBRE DE HOJA': id_categoria }
 
   function reiniciar() {
-    setPaso(0); setArchivo(null); setRevision(null); setFiltro('todos'); setImportados(0);
+    setPaso(0); setArchivo(null); setRevision(null); setFiltro('todos'); setImportados(0); setCategoriasHojas({});
   }
 
   function cerrar() {
@@ -59,21 +60,22 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
     }
   }
 
-  function datosFormulario(confirmar) {
+  function datosFormulario(confirmar, porHoja = categoriasHojas) {
     const fd = new FormData();
     fd.append('archivo', archivo);
     if (categoriaDefecto) fd.append('id_categoria_defecto', categoriaDefecto);
     if (fechaDefecto) fd.append('fecha_ingreso_defecto', fechaDefecto.format('YYYY-MM-DD'));
+    if (Object.keys(porHoja).length) fd.append('categorias_hojas', JSON.stringify(porHoja));
     if (confirmar) fd.append('confirmar', '1');
     return fd;
   }
 
-  async function revisar() {
+  async function revisar(porHoja = categoriasHojas) {
     setCargando(true);
     try {
-      const { data } = await importarSocios(datosFormulario(false));
+      const { data } = await importarSocios(datosFormulario(false, porHoja));
       setRevision(data);
-      setFiltro(data.resumen.errores ? 'error' : 'todos');
+      if (paso === 0) setFiltro(data.resumen.errores ? 'error' : 'todos');
       setPaso(1);
     } catch (err) {
       const e = err.response?.data;
@@ -96,11 +98,24 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
     }
   }
 
+  function elegirCategoriaHoja(hoja, id) {
+    const nuevo = { ...categoriasHojas };
+    if (id) nuevo[hoja] = id; else delete nuevo[hoja];
+    setCategoriasHojas(nuevo);
+    revisar(nuevo);
+  }
+
   const r = revision?.resumen;
+  const hojas = revision?.hojas || [];
+  const variasHojas = hojas.length > 1 || (hojas.length === 1 && hojas[0].nombre && hojas[0].origen !== 'defecto');
+  const opcionesCategoria = categorias.filter((c) => c.estado_activo !== false).map((c) => ({
+    value: c.id, label: `${c.nombre_categoria} · $${parseFloat(c.cuota_mensual).toFixed(2)}`,
+  }));
   const filas = (revision?.filas || []).filter((f) =>
     filtro === 'todos' || f.estado === filtro || (filtro === 'avisos' && f.estado === 'nuevo' && f.avisos.length));
 
   const columnas = [
+    ...(variasHojas ? [{ title: 'Hoja', dataIndex: 'hoja', width: 150, ellipsis: true, responsive: ['md'] }] : []),
     { title: 'Fila', dataIndex: 'fila', width: 64, render: (v) => <span className="num" style={{ color: colors.textMuted }}>{v}</span> },
     { title: 'Cédula', render: (_, f) => <span className="num">{f.datos.cedula || '—'}</span>, width: 120 },
     { title: 'Nombres', render: (_, f) => f.datos.nombres_completos || '—' },
@@ -120,7 +135,7 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
 
   const pie = paso === 0 ? [
     <Button key="c" onClick={cerrar}>Cancelar</Button>,
-    <Button key="r" type="primary" disabled={!archivo} loading={cargando} onClick={revisar}>Revisar archivo</Button>,
+    <Button key="r" type="primary" disabled={!archivo} loading={cargando} onClick={() => revisar()}>Revisar archivo</Button>,
   ] : paso === 1 ? [
     <Button key="v" icon={<ArrowLeftOutlined />} onClick={() => setPaso(0)}>Elegir otro archivo</Button>,
     <Button key="i" type="primary" disabled={!r?.nuevos} loading={cargando} onClick={importar}>
@@ -148,9 +163,10 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
           <Alert type="info" showIcon style={{ marginBottom: 16 }}
             title="Usa la plantilla o tu propio Excel"
             description={<>
-              Se necesitan al menos las columnas <b>Cédula</b> y <b>Nombres</b> (o Apellidos y Nombres por separado).
-              También se reconocen Categoría, Teléfono/Celular, Dirección, Correo, Fecha de nacimiento y Fecha de ingreso,
-              en cualquier orden. Antes de guardar podrás revisar fila por fila.
+              Se leen <b>todas las hojas</b>: si tienes una hoja por categoría (por ejemplo «SOLO COMUNEROS», «JUBILADOS SSC»),
+              cada socio toma la categoría de su hoja. Se necesitan al menos las columnas <b>Cédula</b> y <b>Nombres</b>;
+              también se reconocen Teléfono, Correo, Dirección y las fechas de nacimiento e ingreso, en cualquier orden.
+              Antes de guardar podrás revisar fila por fila.
               <div style={{ marginTop: 8 }}>
                 <Button size="small" icon={<DownloadOutlined />} onClick={plantilla}>Descargar plantilla</Button>
               </div>
@@ -160,8 +176,8 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
           <Upload.Dragger
             accept=".xlsx,.csv"
             maxCount={1}
-            beforeUpload={(f) => { setArchivo(f); return false; }}
-            onRemove={() => setArchivo(null)}
+            beforeUpload={(f) => { setArchivo(f); setCategoriasHojas({}); return false; }}
+            onRemove={() => { setArchivo(null); setCategoriasHojas({}); }}
             fileList={archivo ? [{ uid: '1', name: archivo.name, status: 'done' }] : []}
           >
             <p className="ant-upload-drag-icon"><CloudUploadOutlined /></p>
@@ -172,11 +188,9 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
           <Form layout="vertical" style={{ marginTop: 16 }}>
             <Row gutter={12}>
               <Col xs={24} sm={14}>
-                <Form.Item label="Categoría si la fila no tiene" extra="Opcional. Sin esto, las filas sin categoría se marcan con error.">
+                <Form.Item label="Categoría si no se reconoce" extra="Opcional. Si tu Excel tiene una hoja por categoría, se reconoce sola por el nombre de la hoja.">
                   <Select allowClear placeholder="Ninguna" value={categoriaDefecto} onChange={setCategoriaDefecto}
-                    options={categorias.filter((c) => c.estado_activo !== false).map((c) => ({
-                      value: c.id, label: `${c.nombre_categoria} · $${parseFloat(c.cuota_mensual).toFixed(2)}`,
-                    }))} />
+                    options={opcionesCategoria} />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={10}>
@@ -198,15 +212,62 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
             <StatCard label="Con errores" value={r.errores} icon={<ExclamationCircleOutlined />} tone={r.errores ? 'danger' : 'neutral'}
               hint={r.errores ? 'No se importan: corrígelas en el Excel' : 'Ninguna'} />
             <StatCard label="Ya registrados" value={r.existentes} icon={<UserSwitchOutlined />} tone="neutral" hint="Se omiten, no se duplican" />
-            <StatCard label="Filas leídas" value={r.total} icon={<TeamOutlined />} tone="primary" />
+            <StatCard label="Filas leídas" value={r.total} icon={<TeamOutlined />} tone="primary"
+              hint={hojas.length > 1 ? `En ${hojas.length} hojas` : undefined} />
           </StatGrid>
 
+          {variasHojas && (
+            <div className="import-hojas">
+              <div className="import-hojas-titulo">
+                <b>Hojas del archivo</b>
+                <span>Cada socio toma la categoría de su hoja. Revisa que sea la correcta; si no, cámbiala.</span>
+              </div>
+              {hojas.map((h) => (
+                <div key={h.nombre} className={`import-hoja${h.id_categoria ? '' : ' falta'}`}>
+                  <div className="import-hoja-nombre">
+                    <FileExcelOutlined style={{ color: colors.success }} />
+                    <div>
+                      <div className="n">{h.nombre}</div>
+                      <div className="s">{h.socios} {h.socios === 1 ? 'socio' : 'socios'}{h.tiene_columna_categoria ? ' · las filas con categoría propia la conservan' : ''}</div>
+                    </div>
+                  </div>
+                  <Select
+                    style={{ width: '100%', maxWidth: 340 }}
+                    placeholder="Elige la categoría"
+                    status={h.id_categoria ? undefined : 'error'}
+                    value={h.id_categoria ?? undefined}
+                    onChange={(id) => elegirCategoriaHoja(h.nombre, id)}
+                    options={opcionesCategoria}
+                    disabled={cargando}
+                  />
+                  <span className="import-hoja-origen">
+                    {h.id_categoria
+                      ? <Pill tone={h.origen === 'elegida' ? 'primary' : h.origen === 'defecto' ? 'warning' : 'success'}>
+                          {{ hoja: 'Por el nombre de la hoja', titulo: 'Por el título de la hoja', elegida: 'Elegida por ti', defecto: 'Categoría por defecto' }[h.origen]}
+                        </Pill>
+                      : <Pill tone="danger">Elige la categoría</Pill>}
+                  </span>
+                </div>
+              ))}
+              {revision.hojas_sin_datos?.length > 0 && (
+                <div className="import-hojas-vacias">
+                  Hojas sin socios (se ignoran): {revision.hojas_sin_datos.join(', ')}
+                </div>
+              )}
+            </div>
+          )}
+
           {revision.columnas.faltantes.length > 0 && (
-            <Alert type="warning" showIcon style={{ margin: '12px 0' }}
+            <Alert type={revision.columnas.faltantes.includes('Categoría') ? 'warning' : 'info'} showIcon style={{ margin: '12px 0' }}
               title={`El archivo no tiene: ${revision.columnas.faltantes.join(', ')}`}
-              description={revision.columnas.faltantes.includes('Categoría')
-                ? (categoriaDefecto ? 'Se usará la categoría elegida para todos.' : 'Vuelve atrás y elige una categoría para asignar a todos, o agrega la columna en el Excel.')
-                : 'Esos datos quedarán en blanco y se pueden completar después en la ficha de cada socio.'} />
+              description={<>
+                {revision.columnas.faltantes.includes('Categoría') && (variasHojas
+                  ? 'Elige arriba la categoría de las hojas marcadas en rojo. '
+                  : 'Vuelve atrás y elige una categoría para asignar a todos, o agrega la columna en el Excel. ')}
+                {revision.columnas.faltantes.some((c) => c !== 'Categoría') && 'Los demás datos quedan en blanco y se completan después en la ficha de cada socio'}
+                {revision.columnas.faltantes.includes('Fecha de ingreso') && ` (como fecha de ingreso se usa ${fechaDefecto ? fechaDefecto.format('DD/MM/YYYY') : 'la de hoy'})`}
+                {revision.columnas.faltantes.some((c) => c !== 'Categoría') && '.'}
+              </>} />
           )}
           {r.errores > 0 && r.nuevos > 0 && (
             <Alert type="info" showIcon style={{ margin: '12px 0' }}
@@ -229,7 +290,7 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
             </span>
           </div>
 
-          <Table size="small" rowKey="fila" columns={columnas} dataSource={filas}
+          <Table size="small" rowKey={(f) => `${f.hoja}|${f.fila}`} columns={columnas} dataSource={filas} loading={cargando}
             pagination={{ pageSize: 8, showSizeChanger: false, hideOnSinglePage: true }}
             scroll={{ x: 800 }} locale={{ emptyText: 'No hay filas en este grupo' }} />
         </>

@@ -10,8 +10,11 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Importación masiva de socios desde Excel/CSV.
- * Reconoce las columnas por su título (en cualquier orden), revisa cada fila
- * y solo guarda las que están correctas. Las cédulas ya registradas se omiten.
+ *
+ * - Lee todas las hojas. Es común tener una hoja por categoría ("SOLO COMUNEROS", "JUBILADOS SSC"…):
+ *   la categoría se toma de la columna Categoría, del título "Categoría: …" o del nombre de la hoja.
+ * - Reconoce las columnas por su título, en cualquier orden y fila.
+ * - Revisa cada fila y solo guarda las correctas. Las cédulas ya registradas se omiten.
  */
 class ImportadorSocios
 {
@@ -26,59 +29,100 @@ class ImportadorSocios
         'fecha_ingreso'     => 'Fecha de ingreso',
     ];
 
-    private array $categorias;   // [nombreNormalizado => CategoriaSocio]
+    private const MESES = [
+        'ene' => 1, 'jan' => 1, 'feb' => 2, 'mar' => 3, 'abr' => 4, 'apr' => 4, 'may' => 5, 'jun' => 6,
+        'jul' => 7, 'ago' => 8, 'aug' => 8, 'sep' => 9, 'set' => 9, 'oct' => 10, 'nov' => 11, 'dic' => 12, 'dec' => 12,
+    ];
 
+    /** @var array<string, CategoriaSocio> [nombreNormalizado => categoría] */
+    private array $categorias;
+
+    /**
+     * @param array<string, int> $categoriasHojas categoría elegida a mano para cada hoja [nombre de hoja => id]
+     */
     public function __construct(
         private ?int $idCategoriaDefecto = null,
         private ?string $fechaIngresoDefecto = null,
+        private array $categoriasHojas = [],
     ) {
-        $this->categorias = CategoriaSocio::where('estado_activo', true)->get()
+        $this->categorias = CategoriaSocio::where('estado_activo', true)->orderBy('id')->get()
             ->keyBy(fn($c) => self::normalizar($c->nombre_categoria))->all();
         $this->fechaIngresoDefecto ??= now()->toDateString();
     }
 
-    /** Revisa todas las filas sin guardar nada */
-    public function revisar(array $filas): array
+    /** Revisa todas las hojas sin guardar nada */
+    public function revisar(array $hojas): array
     {
-        [$indiceTitulos, $columnas] = $this->detectarColumnas($filas);
-        if ($indiceTitulos === null) {
-            throw new \DomainException('No se encontraron las columnas "Cédula" y "Nombres" en las primeras filas del archivo. Usa la plantilla como guía.');
+        $existentes = Socio::pluck('nombres_completos', 'cedula');
+        $vistas = [];          // cédula => dónde apareció primero
+        $resultado = [];
+        $infoHojas = [];
+        $sinDatos = [];
+        $detectadas = [];
+        $hayTitulos = false;
+
+        foreach ($hojas as ['nombre' => $nombreHoja, 'filas' => $filas]) {
+            [$indiceTitulos, $columnas] = $this->detectarColumnas($filas);
+            if ($indiceTitulos === null) continue; // hojas sin tabla de socios (instrucciones, resúmenes…)
+            $hayTitulos = true;
+
+            $filasDatos = array_filter($filas, fn($k) => $k > $indiceTitulos, ARRAY_FILTER_USE_KEY);
+            $hoja = $this->categoriaDeHoja($nombreHoja, $filas, $indiceTitulos);
+            $cuantas = 0;
+
+            foreach ($filasDatos as $i => $celdas) {
+                $valor = fn($campo) => isset($columnas[$campo]) ? trim((string) ($celdas[$columnas[$campo]] ?? '')) : '';
+                $nombre = $valor('nombres_completos');
+                if (isset($columnas['apellidos'])) {
+                    $nombre = trim($valor('apellidos') . ' ' . $nombre);
+                }
+                // Filas sin cédula ni nombre (totales, notas, separadores) se ignoran
+                if ($valor('cedula') === '' && $nombre === '') continue;
+                $cuantas++;
+
+                $fila = $this->revisarFila($nombreHoja, $i + 1, $valor, $nombre, $hoja);
+
+                if ($fila['estado'] !== 'error') {
+                    $cedula = $fila['datos']['cedula'];
+                    if (isset($vistas[$cedula])) {
+                        $fila['estado'] = 'error';
+                        $fila['problemas'][] = "Cédula repetida: ya aparece en {$vistas[$cedula]}";
+                    } elseif ($existentes->has($cedula)) {
+                        $fila['estado'] = 'existente';
+                        $fila['avisos'][] = 'Ya está registrado como ' . $existentes[$cedula];
+                    }
+                    $vistas[$cedula] ??= self::ubicacion($nombreHoja, $i + 1);
+                }
+                $resultado[] = $fila;
+            }
+
+            if ($cuantas === 0) {
+                if ($nombreHoja !== '') $sinDatos[] = $nombreHoja;
+                continue;
+            }
+            foreach ($columnas as $campo => $col) {
+                $detectadas[$campo] ??= $filas[$indiceTitulos][$col] ?? '';
+            }
+            $infoHojas[] = [
+                'nombre'       => $nombreHoja,
+                'socios'       => $cuantas,
+                'id_categoria' => $hoja['categoria']?->id,
+                'categoria'    => $hoja['categoria']?->nombre_categoria,
+                'origen'       => $hoja['origen'],
+                'problema'     => $hoja['problema'],
+                'tiene_columna_categoria' => isset($columnas['categoria']),
+            ];
         }
 
-        $existentes = Socio::pluck('nombres_completos', 'cedula');
-        $vistas = [];
-        $resultado = [];
-
-        foreach (array_slice($filas, $indiceTitulos + 1, null, true) as $i => $celdas) {
-            $valor = fn($campo) => isset($columnas[$campo]) ? trim((string) ($celdas[$columnas[$campo]] ?? '')) : '';
-            $nombre = $valor('nombres_completos');
-            if (isset($columnas['apellidos'])) {
-                $nombre = trim(trim((string) ($celdas[$columnas['apellidos']] ?? '')) . ' ' . $nombre);
-            }
-
-            // Filas totalmente vacías (al final de la hoja, separadores…) se ignoran
-            if ($valor('cedula') === '' && $nombre === '') continue;
-
-            $fila = $this->revisarFila($i + 1, $valor, $nombre);
-
-            if ($fila['estado'] !== 'error') {
-                $cedula = $fila['datos']['cedula'];
-                if (isset($vistas[$cedula])) {
-                    $fila['estado'] = 'error';
-                    $fila['problemas'][] = "Cédula repetida: ya aparece en la fila {$vistas[$cedula]}";
-                } elseif ($existentes->has($cedula)) {
-                    $fila['estado'] = 'existente';
-                    $fila['avisos'][] = 'Ya está registrado como ' . $existentes[$cedula];
-                }
-                $vistas[$cedula] ??= $i + 1;
-            }
-            $resultado[] = $fila;
+        if (!$hayTitulos) {
+            throw new \DomainException('No se encontraron las columnas "Cédula" y "Nombres" en el archivo. Revisa que la tabla tenga una fila de títulos, o usa la plantilla como guía.');
         }
 
         $conteo = collect($resultado)->countBy('estado');
-        $detectadas = [];
-        foreach ($columnas as $campo => $col) {
-            $detectadas[$campo] = $filas[$indiceTitulos][$col] ?? '';
+        unset($detectadas['apellidos']);
+        $presentes = $detectadas + ['cedula' => 1, 'nombres_completos' => 1];
+        if ($infoHojas && collect($infoHojas)->every(fn($h) => $h['id_categoria'])) {
+            $presentes['categoria'] = 1; // la categoría sale de cada hoja
         }
 
         return [
@@ -89,12 +133,11 @@ class ImportadorSocios
                 'errores'    => $conteo['error'] ?? 0,
                 'con_avisos' => collect($resultado)->where('estado', 'nuevo')->filter(fn($f) => $f['avisos'])->count(),
             ],
+            'hojas'           => $infoHojas,
+            'hojas_sin_datos' => $sinDatos,
             'columnas' => [
                 'detectadas' => $detectadas,
-                'faltantes'  => array_values(array_diff_key(
-                    array_diff_key(self::CAMPOS, ['cedula' => 1, 'nombres_completos' => 1]),
-                    $columnas
-                )),
+                'faltantes'  => array_values(array_diff_key(self::CAMPOS, $presentes)),
             ],
             'filas' => $resultado,
         ];
@@ -135,9 +178,91 @@ class ImportadorSocios
         });
     }
 
+    // ── Categoría de cada hoja ──────────────────────────────────
+
+    /**
+     * Categoría que corresponde a las filas de una hoja que no traen su propia categoría.
+     * Prioridad: elegida a mano → título "Categoría: …" → nombre de la hoja → categoría por defecto.
+     */
+    private function categoriaDeHoja(string $nombreHoja, array $filas, int $indiceTitulos): array
+    {
+        $porId = fn($id) => collect($this->categorias)->firstWhere('id', (int) $id);
+
+        if ($nombreHoja !== '' && !empty($this->categoriasHojas[$nombreHoja]) && ($c = $porId($this->categoriasHojas[$nombreHoja]))) {
+            return ['categoria' => $c, 'origen' => 'elegida', 'problema' => null];
+        }
+
+        // Título encima de la tabla, como en la plantilla: "CATEGORÍA: Comuneros · APORTACIÓN $2.00"
+        foreach ($filas as $i => $celdas) {
+            if ($i >= $indiceTitulos) break;
+            foreach ($celdas as $texto) {
+                if (preg_match('/categor[ií]a\s*:\s*([^·|\/]+)/iu', $texto, $m)) {
+                    [$c] = $this->buscarCategoria(trim($m[1]));
+                    if ($c) return ['categoria' => $c, 'origen' => 'titulo', 'problema' => null];
+                }
+            }
+        }
+
+        $problema = null;
+        if ($nombreHoja !== '' && (isset($this->categorias[self::normalizar($nombreHoja)]) || self::conceptos($nombreHoja))) {
+            [$c, $error] = $this->buscarCategoria($nombreHoja);
+            if ($c) return ['categoria' => $c, 'origen' => 'hoja', 'problema' => null];
+            $problema = $error;
+        }
+
+        if ($this->idCategoriaDefecto && ($c = $porId($this->idCategoriaDefecto))) {
+            return ['categoria' => $c, 'origen' => 'defecto', 'problema' => $problema];
+        }
+        return ['categoria' => null, 'origen' => null, 'problema' => $problema];
+    }
+
+    /**
+     * Busca la categoría por su nombre, tolerando tildes, mayúsculas, plurales y abreviaturas
+     * ("SSC Y COMUNEROS" → "Comuneros y Seguridad Social", "JUBILADOS SSC" → "Jubilado - Seguro Social Campesino").
+     * @return array{0: ?CategoriaSocio, 1: ?string}
+     */
+    private function buscarCategoria(string $texto): array
+    {
+        $n = self::normalizar($texto);
+        if (isset($this->categorias[$n])) return [$this->categorias[$n], null];
+        if (isset($this->categorias[$n . 's'])) return [$this->categorias[$n . 's'], null]; // "Comunero" → "Comuneros"
+
+        // Por conceptos: comunero, seguro campesino, jubilado, cargas familiares
+        if ($buscados = self::conceptos($texto)) {
+            $iguales = collect($this->categorias)->filter(fn($c) => self::conceptos($c->nombre_categoria) === $buscados);
+            if ($iguales->count() === 1) return [$iguales->first(), null];
+
+            $contienen = collect($this->categorias)->filter(fn($c) => !array_diff($buscados, self::conceptos($c->nombre_categoria)));
+            if ($contienen->count() === 1) return [$contienen->first(), null];
+            if ($contienen->count() > 1) {
+                return [null, "Categoría \"{$texto}\" ambigua: puede ser " . $contienen->pluck('nombre_categoria')->implode(' o ')];
+            }
+        }
+
+        // Categorías con otros nombres (creadas por la Directiva): coincidencia por texto
+        $parecidas = collect($this->categorias)->filter(fn($c, $clave) => str_contains($clave, $n) || str_contains($n, $clave));
+        if ($parecidas->count() === 1) return [$parecidas->first(), null];
+        if ($parecidas->count() > 1) {
+            return [null, "Categoría \"{$texto}\" ambigua: puede ser " . $parecidas->pluck('nombre_categoria')->implode(' o ')];
+        }
+        return [null, "\"{$texto}\" no coincide con ninguna categoría del sistema"];
+    }
+
+    /** Ideas clave de un nombre de categoría, para comparar nombres escritos de distinta forma */
+    private static function conceptos(string $texto): array
+    {
+        $n = self::normalizar($texto);
+        $c = [];
+        if (preg_match('/jubilad|juvilad|jubilacion/', $n)) $c[] = 'jubilado';
+        if (preg_match('/comuner|comuna/', $n)) $c[] = 'comunero';
+        if (preg_match('/ssc|seguro|seguridad|campes|afiliad/', $n)) $c[] = 'seguro';
+        if (preg_match('/carga/', $n)) $c[] = 'cargas';
+        return $c;
+    }
+
     // ── Revisión de cada fila ───────────────────────────────────
 
-    private function revisarFila(int $numero, \Closure $valor, string $nombre): array
+    private function revisarFila(string $hoja, int $numero, \Closure $valor, string $nombre, array $infoHoja): array
     {
         $problemas = [];
         $avisos = [];
@@ -158,19 +283,18 @@ class ImportadorSocios
             $problemas[] = 'El nombre es demasiado largo (máximo 150 letras)';
         }
 
-        // Categoría
+        // Categoría: la de la fila; si no tiene, la de su hoja
         $categoria = null;
         $textoCategoria = $valor('categoria');
-        if ($textoCategoria === '') {
-            if ($this->idCategoriaDefecto) {
-                $categoria = collect($this->categorias)->firstWhere('id', $this->idCategoriaDefecto);
-                $avisos[] = 'Sin categoría: se asigna ' . $categoria?->nombre_categoria;
-            } else {
-                $problemas[] = 'Falta la categoría';
-            }
-        } else {
+        if ($textoCategoria !== '') {
             [$categoria, $error] = $this->buscarCategoria($textoCategoria);
             if ($error) $problemas[] = $error;
+        } elseif ($infoHoja['categoria']) {
+            $categoria = $infoHoja['categoria'];
+        } else {
+            $problemas[] = $hoja !== ''
+                ? "Falta la categoría: elígela para la hoja \"{$hoja}\"" . ($infoHoja['problema'] ? " ({$infoHoja['problema']})" : '')
+                : 'Falta la categoría';
         }
 
         // Teléfono
@@ -194,6 +318,9 @@ class ImportadorSocios
             if (!$nacimiento || $nacimiento > now()->toDateString() || $nacimiento < '1900-01-01') {
                 $avisos[] = "Fecha de nacimiento no válida ({$t}): se deja en blanco";
                 $nacimiento = null;
+            } elseif (($edad = Carbon::parse($nacimiento)->age) < 18) {
+                $avisos[] = 'La fecha de nacimiento (' . Carbon::parse($nacimiento)->format('d/m/Y') . ") indica {$edad} "
+                    . ($edad === 1 ? 'año' : 'años') . ': revísala en el Excel o corrígela después en la ficha';
             }
         }
         $ingreso = $this->fechaIngresoDefecto;
@@ -213,6 +340,7 @@ class ImportadorSocios
         }
 
         return [
+            'hoja'      => $hoja,
             'fila'      => $numero,
             'estado'    => $problemas ? 'error' : 'nuevo',
             'problemas' => $problemas,
@@ -231,28 +359,14 @@ class ImportadorSocios
         ];
     }
 
-    /** Busca la categoría por su nombre, tolerando tildes, mayúsculas y nombres abreviados */
-    private function buscarCategoria(string $texto): array
+    private static function ubicacion(string $hoja, int $fila): string
     {
-        $n = self::normalizar($texto);
-        if (isset($this->categorias[$n])) return [$this->categorias[$n], null];
-        if (isset($this->categorias[$n . "s"])) return [$this->categorias[$n . "s"], null]; // "Comunero" → "Comuneros"
-
-        $parecidas = collect($this->categorias)->filter(fn($c, $clave) => str_contains($clave, $n) || str_contains($n, $clave));
-        // Si el texto contiene el nombre de varias, la más larga es la más específica
-        $parecidas = $parecidas->sortByDesc(fn($c, $clave) => strlen($clave));
-        if ($parecidas->count() === 1 || ($parecidas->count() > 1 && str_contains($n, $parecidas->keys()->first()))) {
-            return [$parecidas->first(), null];
-        }
-        if ($parecidas->count() > 1) {
-            return [null, "Categoría \"{$texto}\" ambigua: puede ser " . $parecidas->pluck('nombre_categoria')->implode(' o ')];
-        }
-        return [null, "Categoría \"{$texto}\" no existe. Usa una de: " . collect($this->categorias)->pluck('nombre_categoria')->implode(', ')];
+        return $hoja !== '' ? "la hoja \"{$hoja}\", fila {$fila}" : "la fila {$fila}";
     }
 
     // ── Columnas ────────────────────────────────────────────────
 
-    /** Busca la fila de títulos (entre las 10 primeras) y la posición de cada campo */
+    /** Busca la fila de títulos (entre las 10 primeras con contenido) y la posición de cada campo */
     private function detectarColumnas(array $filas): array
     {
         foreach (array_slice($filas, 0, 10, true) as $i => $celdas) {
@@ -262,7 +376,7 @@ class ImportadorSocios
                 if ($campo && !isset($columnas[$campo])) $columnas[$campo] = $col;
             }
             if (isset($columnas['cedula']) && (isset($columnas['nombres_completos']) || isset($columnas['apellidos']))) {
-                if (!isset($columnas['nombres_completos'])) { // solo "Apellidos" y "Nombres"? se combinan
+                if (!isset($columnas['nombres_completos'])) { // solo "Apellidos": se usa como nombre completo
                     $columnas['nombres_completos'] = $columnas['apellidos'];
                     unset($columnas['apellidos']);
                 }
@@ -275,11 +389,12 @@ class ImportadorSocios
     private static function campoDeTitulo(string $titulo): ?string
     {
         $t = self::normalizar($titulo);
-        if ($t === '') return null;
+        if ($t === '' || strlen($t) > 60) return null; // los títulos largos son frases, no encabezados
         $tiene = fn(string ...$palabras) => collect($palabras)->contains(fn($p) => str_contains($t, $p));
 
         return match (true) {
-            $tiene('cedula', 'identificacion') || in_array($t, ['ci', 'cc', 'nci', 'noci', 'numeroci']) => 'cedula',
+            $tiene('lugar', 'genero', 'sexo', 'aportacion', 'observacion') => null, // datos que el sistema no guarda
+            $tiene('cedula', 'identificacion') || in_array($t, ['ci', 'cc', 'nci', 'noci', 'numeroci'], true) => 'cedula',
             $tiene('nacimiento')                                   => 'fecha_nacimiento',
             $tiene('ingreso', 'afiliacion', 'inscripcion')         => 'fecha_ingreso',
             $tiene('apellido') && $tiene('nombre')                 => 'nombres_completos',
@@ -337,7 +452,10 @@ class ImportadorSocios
         return (strlen($d) >= 7 && strlen($d) <= 15) ? $d : false;
     }
 
-    /** Fecha en formato del Ecuador (día/mes/año), ISO o número de serie de Excel → Y-m-d */
+    /**
+     * Fecha en los formatos que se usan en el Ecuador → Y-m-d.
+     * Acepta: número de serie de Excel, 15/03/1970, 15-03-70, 1970-03-15, 26-jul-71, 27-sept-78, 15 de marzo de 1970.
+     */
     public static function fecha(string $valor): ?string
     {
         $valor = trim($valor);
@@ -345,14 +463,21 @@ class ImportadorSocios
             return Carbon::create(1899, 12, 30)->addDays((int) $valor)->toDateString();
         }
         $valor = preg_replace('/[ T]\d{1,2}:\d{2}(:\d{2})?$/', '', $valor); // quita la hora
+
         if (preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$#', $valor, $m)) {
-            [$d, $mes, $a] = [(int) $m[1], (int) $m[2], (int) $m[3]];
-            if (strlen($m[3]) === 2) $a += $a > (int) now()->format('y') ? 1900 : 2000;
+            [$d, $mes, $a] = [(int) $m[1], (int) $m[2], $m[3]];
         } elseif (preg_match('#^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$#', $valor, $m)) {
-            [$a, $mes, $d] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+            [$a, $mes, $d] = [$m[1], (int) $m[2], (int) $m[3]];
+        } elseif (preg_match('#^(\d{1,2})(?:\s+de\s+|[\s/.-]+)([a-záéíóú]+)\.?(?:\s+de\s+|\s+del\s+|[\s/.-]+)(\d{4}|\d{2})$#iu', $valor, $m)) {
+            $clave = substr(self::normalizar($m[2]), 0, 3);
+            if (!isset(self::MESES[$clave])) return null;
+            [$d, $mes, $a] = [(int) $m[1], self::MESES[$clave], $m[3]];
         } else {
             return null;
         }
-        return checkdate($mes, $d, $a) ? sprintf('%04d-%02d-%02d', $a, $mes, $d) : null;
+
+        $anio = (int) $a;
+        if (strlen((string) $a) === 2) $anio += $anio > (int) now()->format('y') ? 1900 : 2000;
+        return checkdate($mes, $d, $anio) ? sprintf('%04d-%02d-%02d', $anio, $mes, $d) : null;
     }
 }

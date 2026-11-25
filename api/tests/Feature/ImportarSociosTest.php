@@ -27,35 +27,112 @@ class ImportarSociosTest extends TestCase
     /** Arma un .xlsx de verdad (como lo guarda Excel: textos compartidos y números) */
     private function excel(array $filas, string $nombre = 'socios.xlsx'): UploadedFile
     {
-        $textos = [];
-        $xmlFilas = '';
-        foreach ($filas as $i => $fila) {
-            $xmlFilas .= '<row r="' . ($i + 1) . '">';
-            foreach (array_values($fila) as $j => $valor) {
-                if ($valor === null || $valor === '') continue;
-                $ref = chr(65 + $j) . ($i + 1);
-                if (is_int($valor) || is_float($valor)) {
-                    $xmlFilas .= "<c r=\"{$ref}\"><v>{$valor}</v></c>";
-                } else {
-                    $textos[] = htmlspecialchars($valor, ENT_XML1);
-                    $xmlFilas .= "<c r=\"{$ref}\" t=\"s\"><v>" . (count($textos) - 1) . '</v></c>';
-                }
-            }
-            $xmlFilas .= '</row>';
-        }
+        return $this->excelHojas(['Socios' => $filas], $nombre);
+    }
 
+    /** Varias hojas: ['NOMBRE DE HOJA' => filas]. Las filas vacías no se guardan, igual que en Excel. */
+    private function excelHojas(array $hojas, string $nombre = 'socios.xlsx'): UploadedFile
+    {
+        $textos = [];
         $ruta = tempnam(sys_get_temp_dir(), 'xlsx');
         $zip = new \ZipArchive();
         $zip->open($ruta, \ZipArchive::OVERWRITE);
+
+        $sheets = $rels = '';
+        $n = 0;
+        foreach ($hojas as $nombreHoja => $filas) {
+            $n++;
+            $xmlFilas = '';
+            foreach ($filas as $i => $fila) {
+                if (!array_filter($fila, fn($v) => $v !== null && $v !== '')) continue;
+                $xmlFilas .= '<row r="' . ($i + 1) . '">';
+                foreach (array_values($fila) as $j => $valor) {
+                    if ($valor === null || $valor === '') continue;
+                    $ref = chr(65 + $j) . ($i + 1);
+                    if (is_int($valor) || is_float($valor)) {
+                        $xmlFilas .= "<c r=\"{$ref}\"><v>{$valor}</v></c>";
+                    } else {
+                        $textos[] = htmlspecialchars($valor, ENT_XML1);
+                        $xmlFilas .= "<c r=\"{$ref}\" t=\"s\"><v>" . (count($textos) - 1) . '</v></c>';
+                    }
+                }
+                $xmlFilas .= '</row>';
+            }
+            $zip->addFromString("xl/worksheets/hoja{$n}.xml", '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' . $xmlFilas . '</sheetData></worksheet>');
+            $sheets .= '<sheet name="' . htmlspecialchars($nombreHoja, ENT_XML1 | ENT_QUOTES) . "\" sheetId=\"{$n}\" r:id=\"rId{$n}\"/>";
+            $rels .= "<Relationship Id=\"rId{$n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/hoja{$n}.xml\"/>";
+        }
+
         $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
-        $zip->addFromString('xl/workbook.xml', '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Socios" sheetId="1" r:id="rId1"/></sheets></workbook>');
-        $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/hoja1.xml"/></Relationships>');
-        $zip->addFromString('xl/worksheets/hoja1.xml', '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' . $xmlFilas . '</sheetData></worksheet>');
+        $zip->addFromString('xl/workbook.xml', '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' . $sheets . '</sheets></workbook>');
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rels . '</Relationships>');
         $zip->addFromString('xl/sharedStrings.xml', '<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             . implode('', array_map(fn($t) => "<si><t>{$t}</t></si>", $textos)) . '</sst>');
         $zip->close();
 
         return new UploadedFile($ruta, $nombre, null, null, true);
+    }
+
+    public function test_formato_de_la_organizacion_una_hoja_por_categoria(): void
+    {
+        // Igual que el Excel que envió la organización: título copiado en todas las hojas, fila vacía,
+        // títulos en la fila 3 desde la columna B, columnas de género y lugar que el sistema no guarda
+        $titulo = fn() => [['APORTACION 2.00 / RECIBEN 500 CASO DE MUERTE '], [],
+            ['', 'Nº CEDULA', 'NOMBRES Y APELLIDOS ', 'FECHA DE NACIMIENTO', 'GENERO MASCULUNO O FEMENINO', 'LUGAR DE NACIMIENTO', 'TELEFONO', 'CORREO']];
+        $archivo = fn() => $this->excelHojas([
+            'SOLO COMUNEROS' => array_merge($titulo(), [
+                ['', (int) self::cedula('130710189'), 'Macías Cedeño Luis', 26140, 'M', 'portoviejo', '', ''], // 26140 = 26/07/1971
+                ['', self::cedula('130749833'), 'Zambrano Cevallos Ricardo', '18-06-1971', 'M', 'portoviejo', '', ''],
+            ]),
+            'SSC Y COMUNEROS' => array_merge($titulo(), [
+                ['', self::cedula('130631015'), 'Alcívar Vélez Washington', '27-sept-78', 'M', 'portoviejo', '', ''],
+            ]),
+            'SSC' => $titulo(),   // hoja sin socios todavía
+            'JUBILADOS SSC' => array_merge($titulo(), [
+                ['', self::cedula('130842133'), 'Pico Macías Próspero', '1-dic-48', 'M', 'portoviejo', '', ''],
+            ]),
+            'SEGURO Y COMUNA JUVILADOS' => array_merge($titulo(), [
+                ['', self::cedula('130991905'), 'Mendoza Macías Félix', '5/7/1949', 'M', 'portoviejo', '', ''],
+            ]),
+            'Hoja1' => [],
+        ], 'formato comuna.xlsx');
+
+        $r = $this->enviar($archivo())->assertOk()
+            ->assertJsonPath('resumen.total', 5)->assertJsonPath('resumen.nuevos', 4)->assertJsonPath('resumen.errores', 1)
+            ->assertJsonPath('hojas_sin_datos', ['SSC']);
+
+        $hojas = collect($r->json('hojas'))->keyBy('nombre');
+        $this->assertSame('Comuneros', $hojas['SOLO COMUNEROS']['categoria']);
+        $this->assertSame('Comuneros y Seguridad Social', $hojas['SSC Y COMUNEROS']['categoria']);
+        $this->assertSame('Jubilado - Seguro Social Campesino', $hojas['JUBILADOS SSC']['categoria']);
+        $this->assertNull($hojas['SEGURO Y COMUNA JUVILADOS']['id_categoria']);
+        $this->assertStringContainsString('no coincide', $hojas['SEGURO Y COMUNA JUVILADOS']['problema']);
+
+        $filas = collect($r->json('filas'));
+        $this->assertSame(['1971-07-26', '1971-06-18', '1978-09-27', '1948-12-01', '1949-07-05'], $filas->pluck('datos.fecha_nacimiento')->all());
+        $this->assertSame([4, 5, 4, 4, 4], $filas->pluck('fila')->all()); // número de fila real de Excel
+        $this->assertSame(['fecha_nacimiento', 'telefono', 'correo_personal'], array_values(array_diff(array_keys($r->json('columnas.detectadas')), ['cedula', 'nombres_completos'])));
+
+        // Se elige a mano la categoría de la hoja que no se reconoció, y se importa todo
+        $jubCom = CategoriaSocio::where('nombre_categoria', 'Jubilado - Comuneros')->value('id');
+        $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $jubCom])])
+            ->assertOk()->assertJsonPath('resumen.errores', 0);
+        $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $jubCom]), 'confirmar' => 1])
+            ->assertCreated()->assertJsonPath('importados', 5);
+
+        $this->assertSame($jubCom, Socio::where('cedula', self::cedula('130991905'))->value('id_categoria_actual'));
+        $this->assertSame(1, Socio::whereHas('categoria', fn($q) => $q->where('nombre_categoria', 'Comuneros y Seguridad Social'))->count());
+    }
+
+    public function test_fechas_en_los_formatos_que_se_usan(): void
+    {
+        foreach ([
+            '26-jul-71' => '1971-07-26', '27-sept-78' => '1978-09-27', '1-dic-67' => '1967-12-01', '10-ago-65' => '1965-08-10',
+            '15 de marzo de 1970' => '1970-03-15', '18-06-1971' => '1971-06-18', '5/7/1979' => '1979-07-05',
+            '1971-06-18' => '1971-06-18', '26140' => '1971-07-26', '31/02/1970' => null, '12-abc-70' => null,
+        ] as $texto => $esperado) {
+            $this->assertSame($esperado, ImportadorSocios::fecha($texto), $texto);
+        }
     }
 
     private function enviar(UploadedFile $archivo, array $extra = [])
@@ -152,21 +229,35 @@ class ImportarSociosTest extends TestCase
         $r = $this->como($this->secretaria())->get('/api/socios/plantilla')->assertOk();
         $this->assertStringContainsString('spreadsheetml', $r->headers->get('Content-Type'));
 
-        // Se "llena" la plantilla agregando una fila a la hoja Socios
         $ruta = tempnam(sys_get_temp_dir(), 'pl');
         file_put_contents($ruta, $r->getContent());
         $zip = new \ZipArchive();
         $zip->open($ruta);
-        $hoja = $zip->getFromName('xl/worksheets/sheet1.xml');
-        $this->assertNotFalse(simplexml_load_string($zip->getFromName('xl/styles.xml')));
-        $fila = '<row r="2"><c r="A2" t="inlineStr"><is><t>' . self::cedula('130123456') . '</t></is></c>'
-            . '<c r="B2" t="inlineStr"><is><t>Pin Ana</t></is></c><c r="C2" t="inlineStr"><is><t>Comuneros</t></is></c></row>';
-        $zip->addFromString('xl/worksheets/sheet1.xml', str_replace('</row></sheetData>', '</row>' . $fila . '</sheetData>', $hoja));
+        for ($i = 0; $i < $zip->numFiles; $i++) { // todas las partes deben ser XML válido o Excel se queja
+            $this->assertNotFalse(simplexml_load_string($zip->getFromIndex($i)), $zip->getNameIndex($i));
+        }
+        $libro = $zip->getFromName('xl/workbook.xml');
+        $this->assertStringContainsString('name="Instrucciones"', $libro);
+        $this->assertStringContainsString('name="Comuneros"', $libro);
+        $this->assertStringContainsString('name="Jubilado - Seguro Social Campes"', $libro); // máximo 31 letras
+        $this->assertStringContainsString('CATEGORÍA: Comuneros · APORTACIÓN MENSUAL $2.00', $zip->getFromName('xl/worksheets/sheet2.xml'));
+
+        // Se "llena" la plantilla: un socio en la hoja Comuneros y otro en la de jubilados del seguro
+        $llenar = function (string $parte, string $cedula, string $nombre) use ($zip) {
+            $hoja = $zip->getFromName($parte);
+            $hoja = str_replace('<c r="A4" s="6"/>', "<c r=\"A4\" s=\"6\" t=\"inlineStr\"><is><t>{$cedula}</t></is></c>", $hoja);
+            $hoja = str_replace('<c r="B4" s="7"/>', "<c r=\"B4\" s=\"7\" t=\"inlineStr\"><is><t>{$nombre}</t></is></c>", $hoja);
+            $zip->addFromString($parte, $hoja);
+        };
+        $llenar('xl/worksheets/sheet2.xml', self::cedula('130123456'), 'Pin Ana');
+        $llenar('xl/worksheets/sheet5.xml', self::cedula('130234567'), 'Loor Pedro');
         $zip->close();
 
-        $this->enviar(new UploadedFile($ruta, 'plantilla-socios.xlsx', null, null, true))
-            ->assertOk()->assertJsonPath('resumen.nuevos', 1)
+        $r = $this->enviar(new UploadedFile($ruta, 'plantilla-socios.xlsx', null, null, true))
+            ->assertOk()->assertJsonPath('resumen.nuevos', 2)
             ->assertJsonPath('columnas.faltantes', []);
+        $this->assertSame(['Comuneros', 'Jubilado - Seguro Social Campesino'], collect($r->json('filas'))->pluck('datos.categoria')->all());
+        $this->assertSame(['titulo', 'titulo'], collect($r->json('hojas'))->pluck('origen')->all());
     }
 
     public function test_un_socio_no_puede_importar(): void

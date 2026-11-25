@@ -280,3 +280,19 @@ body {
 /* ============ Asistencia ============ */
 .asis-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #F1F5F9; }
 .asis-fila:last-child { border-bottom: none; }
+
+/* Importar socios: categoría de cada hoja */
+.import-hojas { margin: 14px 0; border: 1px solid #E6EAF1; border-radius: 12px; padding: 4px 14px; background: #FAFBFD; }
+.import-hojas-titulo { display: flex; flex-direction: column; gap: 2px; padding: 10px 0 8px; }
+.import-hojas-titulo span { color: #64748B; font-size: 13px; }
+.import-hoja { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(200px, 340px) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF1F6; }
+.import-hoja.falta .import-hoja-nombre .n { color: #B91C1C; }
+.import-hoja-nombre { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.import-hoja-nombre .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-hoja-nombre .s { color: #64748B; font-size: 12px; }
+.import-hoja-origen { justify-self: end; }
+.import-hojas-vacias { color: #94A3B8; font-size: 12px; padding: 8px 0 10px; border-top: 1px solid #EEF1F6; }
+@media (max-width: 720px) {
+  .import-hoja { grid-template-columns: 1fr; gap: 8px; }
+  .import-hoja-origen { justify-self: start; }
+}

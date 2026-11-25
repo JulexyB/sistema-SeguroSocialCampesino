@@ -3,18 +3,22 @@
 namespace App\Support;
 
 /**
- * Lee la primera hoja de un Excel (.xlsx) o un archivo CSV y devuelve sus filas
- * como arreglos de texto. No necesita librerías: un .xlsx es un ZIP con XML adentro.
+ * Lee todas las hojas de un Excel (.xlsx) o un archivo CSV y devuelve sus filas como texto.
+ * No necesita librerías: un .xlsx es un ZIP con XML adentro.
  */
 class LectorExcel
 {
     public const MAX_FILAS = 3000;
 
-    /** @return array<int, array<int, string>> filas (cada una con sus celdas, empezando en la columna 0) */
+    /**
+     * @return array<int, array{nombre: string, filas: array<int, array<int, string>>}>
+     *         Hojas visibles en orden. En "filas", el índice 0 es la fila 1 de Excel.
+     */
     public static function leer(string $ruta, string $extension): array
     {
-        $filas = strtolower($extension) === 'xlsx' ? self::leerXlsx($ruta) : self::leerCsv($ruta);
-        return $filas; // los lectores se detienen poco después de MAX_FILAS
+        return strtolower($extension) === 'xlsx'
+            ? self::leerXlsx($ruta)
+            : [['nombre' => '', 'filas' => self::leerCsv($ruta)]];
     }
 
     private static function leerXlsx(string $ruta): array
@@ -33,58 +37,78 @@ class LectorExcel
                 }
             }
 
-            $hoja = $zip->getFromName(self::rutaPrimeraHoja($zip));
-            if ($hoja === false) {
+            $hojas = [];
+            $total = 0;
+            foreach (self::hojasDelLibro($zip) as ['nombre' => $nombre, 'ruta' => $rutaHoja]) {
+                $contenido = $zip->getFromName($rutaHoja);
+                if ($contenido === false) continue;
+                $filas = self::filasDeHoja(self::xml($contenido), $textos, self::MAX_FILAS + 20 - $total);
+                $total += count($filas);
+                $hojas[] = ['nombre' => $nombre, 'filas' => $filas];
+            }
+            if (!$hojas) {
                 throw new \RuntimeException('El archivo de Excel no tiene hojas con datos.');
             }
-
-            $filas = [];
-            foreach (self::xml($hoja)->sheetData->row as $row) {
-                $fila = [];
-                foreach ($row->c as $c) {
-                    $col = self::indiceColumna((string) $c['r']);
-                    $tipo = (string) $c['t'];
-                    $valor = match ($tipo) {
-                        's'         => $textos[(int) $c->v] ?? '',
-                        'inlineStr' => self::textoDe($c->is),
-                        'b'         => ((string) $c->v) === '1' ? 'VERDADERO' : 'FALSO',
-                        default     => (string) $c->v,
-                    };
-                    $fila[$col] = trim($valor);
-                }
-                if ($fila) {
-                    $max = max(array_keys($fila));
-                    $filas[] = array_map(fn($i) => $fila[$i] ?? '', range(0, $max));
-                } else {
-                    $filas[] = [];
-                }
-                if (count($filas) > self::MAX_FILAS + 1) break;
-            }
-            return $filas;
+            return $hojas;
         } finally {
             $zip->close();
         }
     }
 
-    /** Ruta de la primera hoja según el libro (no siempre es sheet1.xml) */
-    private static function rutaPrimeraHoja(\ZipArchive $zip): string
+    private static function filasDeHoja(\SimpleXMLElement $hoja, array $textos, int $limite): array
+    {
+        $filas = [];
+        $siguiente = 1;
+        foreach ($hoja->sheetData->row as $row) {
+            // Excel no guarda las filas vacías: se usa el número real de fila para no descuadrar
+            $numero = isset($row['r']) ? (int) $row['r'] : $siguiente;
+            $siguiente = $numero + 1;
+
+            $fila = [];
+            $col = 0;
+            foreach ($row->c as $c) {
+                $col = isset($c['r']) ? self::indiceColumna((string) $c['r']) : $col + 1;
+                $valor = match ((string) $c['t']) {
+                    's'         => $textos[(int) $c->v] ?? '',
+                    'inlineStr' => self::textoDe($c->is),
+                    'b'         => ((string) $c->v) === '1' ? 'VERDADERO' : 'FALSO',
+                    default     => (string) $c->v,
+                };
+                $fila[$col] = trim(preg_replace('/\s+/u', ' ', $valor));
+            }
+            if (!array_filter($fila, fn($v) => $v !== '')) continue; // filas con solo bordes o formato
+
+            $max = max(array_keys($fila));
+            $filas[$numero - 1] = array_map(fn($i) => $fila[$i] ?? '', range(0, $max));
+            if (count($filas) >= $limite) break;
+        }
+        return $filas;
+    }
+
+    /** Hojas visibles del libro, en el orden de las pestañas */
+    private static function hojasDelLibro(\ZipArchive $zip): array
     {
         $libro = $zip->getFromName('xl/workbook.xml');
         $rels = $zip->getFromName('xl/_rels/workbook.xml.rels');
-        if ($libro !== false && $rels !== false) {
-            $wb = self::xml($libro);
-            $hoja = $wb->sheets->sheet[0] ?? null;
-            $rid = $hoja?->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'] ?? null;
-            if ($rid) {
-                foreach (self::xml($rels)->Relationship as $r) {
-                    if ((string) $r['Id'] === (string) $rid) {
-                        $destino = ltrim((string) $r['Target'], '/');
-                        return str_starts_with($destino, 'xl/') ? $destino : 'xl/' . $destino;
-                    }
-                }
+        if ($libro === false || $rels === false) {
+            return [['nombre' => 'Hoja1', 'ruta' => 'xl/worksheets/sheet1.xml']];
+        }
+
+        $destinos = [];
+        foreach (self::xml($rels)->Relationship as $r) {
+            $destino = ltrim((string) $r['Target'], '/');
+            $destinos[(string) $r['Id']] = str_starts_with($destino, 'xl/') ? $destino : 'xl/' . $destino;
+        }
+
+        $hojas = [];
+        foreach (self::xml($libro)->sheets->sheet as $s) {
+            if (in_array((string) $s['state'], ['hidden', 'veryHidden'], true)) continue;
+            $rid = (string) $s->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
+            if (isset($destinos[$rid])) {
+                $hojas[] = ['nombre' => trim((string) $s['name']), 'ruta' => $destinos[$rid]];
             }
         }
-        return 'xl/worksheets/sheet1.xml';
+        return $hojas;
     }
 
     private static function xml(string $contenido): \SimpleXMLElement
@@ -131,8 +155,11 @@ class LectorExcel
         fwrite($flujo, $contenido);
         rewind($flujo);
         $filas = [];
+        $numero = 0;
         while (($fila = fgetcsv($flujo, 0, $separador, '"', '')) !== false) {
-            $filas[] = array_map(fn($v) => trim((string) $v), $fila);
+            $fila = array_map(fn($v) => trim((string) $v), $fila);
+            if (array_filter($fila, fn($v) => $v !== '')) $filas[$numero] = $fila;
+            $numero++;
             if (count($filas) > self::MAX_FILAS + 1) break;
         }
         fclose($flujo);

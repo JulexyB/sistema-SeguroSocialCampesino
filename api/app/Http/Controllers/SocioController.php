@@ -212,6 +212,7 @@ class SocioController extends Controller
             'id_categoria_defecto'  => 'nullable|integer|exists:categoria_socios,id',
             'fecha_ingreso_defecto' => 'nullable|date|before_or_equal:today',
             'confirmar'             => 'nullable|boolean',
+            'categorias_hojas'      => 'nullable|json', // {"NOMBRE DE HOJA": id_categoria}
         ], [
             'archivo.required' => 'Selecciona el archivo de Excel',
             'archivo.max'      => 'El archivo es demasiado grande (máximo 5 MB)',
@@ -227,12 +228,16 @@ class SocioController extends Controller
         }
 
         try {
-            $filas = \App\Support\LectorExcel::leer($archivo->getRealPath(), $extension);
+            $hojas = \App\Support\LectorExcel::leer($archivo->getRealPath(), $extension);
+            $categoriasHojas = array_filter(
+                array_map('intval', (array) json_decode((string) $request->input('categorias_hojas', '{}'), true)),
+            );
             $importador = new \App\Support\ImportadorSocios(
                 $request->integer('id_categoria_defecto') ?: null,
                 $request->input('fecha_ingreso_defecto') ?: null,
+                $categoriasHojas,
             );
-            $revision = $importador->revisar($filas);
+            $revision = $importador->revisar($hojas);
         } catch (\DomainException | \RuntimeException $e) {
             return response()->json(['mensaje' => $e->getMessage()], 422);
         }

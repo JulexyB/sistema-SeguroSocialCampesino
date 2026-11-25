@@ -19,7 +19,8 @@ const ESTADOS = {
 
 const NOMBRE_CAMPO = {
   categoria: 'Categoría', telefono: 'Teléfono', direccion: 'Dirección', correo_personal: 'Correo',
-  fecha_nacimiento: 'Fecha de nacimiento', fecha_ingreso: 'Fecha de ingreso',
+  fecha_nacimiento: 'Fecha de nacimiento', genero: 'Género', lugar_nacimiento: 'Lugar de nacimiento',
+  fecha_ingreso: 'Fecha de ingreso',
 };
 
 /** Importación masiva de socios desde Excel: elegir archivo → revisar → importar */

@@ -86,6 +86,9 @@ export default function Socios() {
       { titulo: 'Celular', valor: (s) => s.telefono },
       { titulo: 'Correo', valor: (s) => s.correo_personal },
       { titulo: 'Dirección', valor: (s) => s.direccion },
+      { titulo: 'Fecha de nacimiento', valor: (s) => s.fecha_nacimiento },
+      { titulo: 'Género', valor: (s) => s.genero },
+      { titulo: 'Lugar de nacimiento', valor: (s) => s.lugar_nacimiento },
       { titulo: 'Fecha de ingreso', valor: (s) => s.fecha_ingreso },
       { titulo: 'Estado', valor: (s) => s.estado_actividad },
       { titulo: 'Usa la app', valor: (s) => (s.tiene_cuenta ? 'Sí' : 'No') },
@@ -251,6 +254,16 @@ export default function Socios() {
             <Col xs={24} sm={12}>
               <Form.Item name="fecha_nacimiento" label="Fecha de nacimiento">
                 <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="genero" label="Género">
+                <Select allowClear placeholder="Seleccionar" options={[{ value: 'Masculino' }, { value: 'Femenino' }]} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="lugar_nacimiento" label="Lugar de nacimiento">
+                <Input placeholder="Portoviejo" maxLength={100} />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>

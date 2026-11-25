@@ -17,6 +17,8 @@ class PlantillaSocios
         ['Nº Cédula', 14, true],
         ['Nombres y apellidos', 40, false],
         ['Fecha de nacimiento', 16, true],
+        ['Género', 13, false],
+        ['Lugar de nacimiento', 20, false],
         ['Teléfono', 14, true],
         ['Correo', 28, false],
         ['Dirección', 30, false],
@@ -53,8 +55,9 @@ class PlantillaSocios
             '1. Escribe la cédula con sus 10 dígitos (si empieza con 0, déjalo).',
             '2. Nombres y apellidos completos.',
             '3. Fechas como día/mes/año, por ejemplo 15/03/1970. Si no sabes la fecha de ingreso, déjala vacía.',
-            '4. Teléfono, correo y dirección son opcionales.',
-            '5. En el sistema: Socios → Importar → elige este archivo y revisa antes de guardar.',
+            '4. Género: elige Masculino o Femenino en la lista (también vale escribir M o F).',
+            '5. Lugar de nacimiento, teléfono, correo y dirección son opcionales.',
+            '6. En el sistema: Socios → Importar → elige este archivo y revisa antes de guardar.',
         ];
         foreach ($pasos as $i => $p) $filas[] = [self::celda('A' . ($i + 3), $p)];
 
@@ -106,9 +109,20 @@ class PlantillaSocios
             '<sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
             . "<cols>{$cols}</cols>",
             $filas,
-            "<mergeCells count=\"2\"><mergeCell ref=\"A1:{$ultima}1\"/><mergeCell ref=\"A2:{$ultima}2\"/></mergeCells>",
+            "<mergeCells count=\"2\"><mergeCell ref=\"A1:{$ultima}1\"/><mergeCell ref=\"A2:{$ultima}2\"/></mergeCells>"
+            . self::listaGenero(),
             [1 => 24, 3 => 32]
         );
+    }
+
+    /** Lista desplegable Masculino/Femenino en la columna Género */
+    private static function listaGenero(): string
+    {
+        $col = chr(65 + array_search('Género', array_column(self::COLUMNAS, 0), true));
+        $fin = 3 + self::FILAS_CON_FORMATO;
+        return '<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" '
+            . 'errorTitle="Género" error="Elige Masculino o Femenino" '
+            . "sqref=\"{$col}4:{$col}{$fin}\"><formula1>\"Masculino,Femenino\"</formula1></dataValidation></dataValidations>";
     }
 
     /** Nombre de pestaña válido para Excel: máximo 31 letras, sin []:*?/\ y sin repetir */

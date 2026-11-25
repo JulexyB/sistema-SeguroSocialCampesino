@@ -112,6 +112,8 @@ export default function MiPerfil() {
               <InfoItem label="Correo personal">{socio.correo_personal}</InfoItem>
               <InfoItem label="Dirección">{socio.direccion}</InfoItem>
               <InfoItem label="Fecha de nacimiento">{socio.fecha_nacimiento && formatFecha(socio.fecha_nacimiento)}</InfoItem>
+              <InfoItem label="Género">{socio.genero}</InfoItem>
+              <InfoItem label="Lugar de nacimiento">{socio.lugar_nacimiento}</InfoItem>
             </div>
           )}
         </Card>

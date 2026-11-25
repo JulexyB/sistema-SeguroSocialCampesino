@@ -163,6 +163,8 @@ class SocioController extends Controller
             'direccion'           => 'nullable|string|max:250',
             'correo_personal'     => 'nullable|email|max:150',
             'fecha_nacimiento'    => 'nullable|date',
+            'genero'              => 'nullable|in:Masculino,Femenino',
+            'lugar_nacimiento'    => 'nullable|string|max:100',
         ]);
 
         DB::beginTransaction();
@@ -170,7 +172,7 @@ class SocioController extends Controller
             $socio = Socio::create([
                 ...$request->only([
                     'cedula', 'nombres_completos', 'telefono',
-                    'direccion', 'correo_personal', 'fecha_nacimiento',
+                    'direccion', 'correo_personal', 'fecha_nacimiento', 'genero', 'lugar_nacimiento',
                     'fecha_ingreso', 'id_categoria_actual'
                 ]),
                 'estado_actividad' => 'Activo',
@@ -276,6 +278,8 @@ class SocioController extends Controller
             'direccion'         => 'nullable|string|max:250',
             'correo_personal'   => 'nullable|email|max:150',
             'fecha_nacimiento'  => 'nullable|date',
+            'genero'            => 'nullable|in:Masculino,Femenino',
+            'lugar_nacimiento'  => 'nullable|string|max:100',
             'estado_actividad'  => 'nullable|in:Activo,Inactivo,Retirado',
         ], [
             'cedula.unique' => 'Ya existe otro socio con esa cédula',
@@ -284,7 +288,7 @@ class SocioController extends Controller
 
         $campos = $request->only([
             'cedula', 'nombres_completos', 'telefono', 'direccion', 'correo_personal',
-            'fecha_nacimiento', 'estado_actividad'
+            'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'estado_actividad'
         ]);
         $antes = array_map(fn($v) => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v, $socio->only(array_keys($campos)));
         $socio->update($campos);

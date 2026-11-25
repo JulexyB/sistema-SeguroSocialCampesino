@@ -19,6 +19,8 @@ import Layout from '../components/Layout.jsx';
 import CobroModal from '../components/CobroModal.jsx';
 import ReciboBtn from '../components/ReciboBtn.jsx';
 import { StatCard, StatGrid, Pill, ModalTitle, InfoItem, Money } from '../components/ui.jsx';
+
+const edad = (fecha) => dayjs().diff(dayjs(fecha), 'year');
 import { tipoNotif } from '../navegacion.jsx';
 import { MESES, money, formatFecha, formatFechaHora, iniciales, tones, colors } from '../theme.js';
 import { abrirWhatsApp, exportarExcel, primerNombre } from '../utils.js';
@@ -94,7 +96,12 @@ export default function SocioFicha() {
   async function guardarEdicion(v) {
     setGuardando(true);
     try {
-      await actualizarSocio(socio.id, { ...v, fecha_nacimiento: v.fecha_nacimiento?.format('YYYY-MM-DD') || null });
+      await actualizarSocio(socio.id, {
+        ...v,
+        fecha_nacimiento: v.fecha_nacimiento?.format('YYYY-MM-DD') || null,
+        genero: v.genero || null,
+        lugar_nacimiento: v.lugar_nacimiento?.trim() || null,
+      });
       message.success('Datos actualizados');
       setModal(null);
       cargar();
@@ -389,7 +396,9 @@ export default function SocioFicha() {
                       <InfoItem label="Teléfono">{socio.telefono}</InfoItem>
                       <InfoItem label="Correo">{socio.correo_personal}</InfoItem>
                       <InfoItem label="Dirección">{socio.direccion}</InfoItem>
-                      <InfoItem label="Fecha de nacimiento">{socio.fecha_nacimiento && formatFecha(socio.fecha_nacimiento)}</InfoItem>
+                      <InfoItem label="Fecha de nacimiento">{socio.fecha_nacimiento && `${formatFecha(socio.fecha_nacimiento)} · ${edad(socio.fecha_nacimiento)} años`}</InfoItem>
+                      <InfoItem label="Género">{socio.genero}</InfoItem>
+                      <InfoItem label="Lugar de nacimiento">{socio.lugar_nacimiento}</InfoItem>
                       <InfoItem label="Fecha de ingreso">{formatFecha(socio.fecha_ingreso)}</InfoItem>
                     </div>
                   </div>
@@ -447,6 +456,8 @@ export default function SocioFicha() {
             <Form.Item name="telefono" label="Celular"><Input placeholder="0991234567" /></Form.Item>
             <Form.Item name="correo_personal" label="Correo" rules={[{ type: 'email', message: 'Correo no válido' }]}><Input /></Form.Item>
             <Form.Item name="fecha_nacimiento" label="Fecha de nacimiento"><DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item>
+            <Form.Item name="genero" label="Género"><Select allowClear placeholder="Seleccionar" options={[{ value: 'Masculino' }, { value: 'Femenino' }]} /></Form.Item>
+            <Form.Item name="lugar_nacimiento" label="Lugar de nacimiento"><Input maxLength={100} placeholder="Portoviejo" /></Form.Item>
             <Form.Item name="direccion" label="Dirección" style={{ gridColumn: '1 / -1' }}><Input /></Form.Item>
             <Form.Item name="estado_actividad" label="Estado" extra="Solo a los socios activos se les generan cuotas.">
               <Select options={[{ value: 'Activo' }, { value: 'Inactivo' }, { value: 'Retirado' }]} />

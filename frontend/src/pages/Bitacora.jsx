@@ -19,7 +19,7 @@ const ACCIONES_ALERTA = ['Recibo anulado', 'Egreso eliminado', 'Intento fallido'
 
 const NOMBRE_CAMPO = {
   cedula: 'Cédula', nombres_completos: 'Nombres', telefono: 'Celular', direccion: 'Dirección',
-  correo_personal: 'Correo', fecha_nacimiento: 'Nacimiento', estado_actividad: 'Estado',
+  correo_personal: 'Correo', fecha_nacimiento: 'Nacimiento', genero: 'Género', lugar_nacimiento: 'Lugar de nacimiento', estado_actividad: 'Estado',
   nombre_categoria: 'Nombre', descripcion: 'Descripción', cuota_mensual: 'Cuota', estado_activo: 'Disponible',
   concepto: 'Concepto', monto: 'Monto', fecha: 'Fecha', responsable: 'Responsable',
   tiene_factura: 'Con factura', numero_factura: 'N° factura', documento_respaldo: 'Respaldo',

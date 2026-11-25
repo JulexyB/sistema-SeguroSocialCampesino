@@ -10,7 +10,7 @@ class Socio extends Model
     protected $fillable = [
         'id_categoria_actual', 'cedula', 'nombres_completos',
         'telefono', 'direccion', 'correo_personal',
-        'fecha_nacimiento', 'fecha_ingreso', 'estado_actividad'
+        'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'fecha_ingreso', 'estado_actividad'
     ];
 
     protected $casts = [

@@ -26,6 +26,8 @@ class ImportadorSocios
         'direccion'         => 'Dirección',
         'correo_personal'   => 'Correo',
         'fecha_nacimiento'  => 'Fecha de nacimiento',
+        'genero'            => 'Género',
+        'lugar_nacimiento'  => 'Lugar de nacimiento',
         'fecha_ingreso'     => 'Fecha de ingreso',
     ];
 
@@ -163,6 +165,8 @@ class ImportadorSocios
                     'direccion'           => $d['direccion'],
                     'correo_personal'     => $d['correo_personal'],
                     'fecha_nacimiento'    => $d['fecha_nacimiento'],
+                    'genero'              => $d['genero'],
+                    'lugar_nacimiento'    => $d['lugar_nacimiento'],
                     'fecha_ingreso'       => $d['fecha_ingreso'],
                     'estado_actividad'    => 'Activo',
                 ]);
@@ -333,6 +337,17 @@ class ImportadorSocios
             }
         }
 
+        // Género: M/F, Masculino/Femenino, Hombre/Mujer…
+        $genero = null;
+        if (($t = $valor('genero')) !== '') {
+            $genero = self::genero($t);
+            if (!$genero) $avisos[] = "Género no reconocido ({$t}): se deja en blanco";
+        }
+
+        // Lugar de nacimiento: "portoviejo" → "Portoviejo"
+        $lugar = self::nombrePropio($valor('lugar_nacimiento')) ?: null;
+        if ($lugar && mb_strlen($lugar) > 100) $lugar = mb_substr($lugar, 0, 100);
+
         $direccion = $valor('direccion');
         if (mb_strlen($direccion) > 250) {
             $direccion = mb_substr($direccion, 0, 250);
@@ -354,6 +369,8 @@ class ImportadorSocios
                 'direccion'         => $direccion ?: null,
                 'correo_personal'   => $correo,
                 'fecha_nacimiento'  => $nacimiento,
+                'genero'            => $genero,
+                'lugar_nacimiento'  => $lugar,
                 'fecha_ingreso'     => $ingreso,
             ],
         ];
@@ -393,7 +410,9 @@ class ImportadorSocios
         $tiene = fn(string ...$palabras) => collect($palabras)->contains(fn($p) => str_contains($t, $p));
 
         return match (true) {
-            $tiene('lugar', 'genero', 'sexo', 'aportacion', 'observacion') => null, // datos que el sistema no guarda
+            $tiene('aportacion', 'observacion', 'firma')           => null, // datos que el sistema no guarda
+            $tiene('genero', 'sexo')                               => 'genero',
+            $tiene('lugar', 'procedencia', 'natural')              => 'lugar_nacimiento', // antes que "nacimiento" (fecha)
             $tiene('cedula', 'identificacion') || in_array($t, ['ci', 'cc', 'nci', 'noci', 'numeroci'], true) => 'cedula',
             $tiene('nacimiento')                                   => 'fecha_nacimiento',
             $tiene('ingreso', 'afiliacion', 'inscripcion')         => 'fecha_ingreso',
@@ -415,6 +434,27 @@ class ImportadorSocios
         $s = mb_strtolower(trim($s));
         $s = strtr($s, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
         return preg_replace('/[^a-z0-9]/', '', $s);
+    }
+
+    public static function genero(string $valor): ?string
+    {
+        $n = self::normalizar($valor);
+        return match (true) {
+            in_array($n, ['m', 'masculino', 'masculuno', 'hombre', 'h', 'varon', 'v'], true) => 'Masculino',
+            in_array($n, ['f', 'femenino', 'mujer'], true) => 'Femenino',
+            default => null,
+        };
+    }
+
+    /** Si el texto viene todo en minúsculas o todo en mayúsculas, lo deja como nombre propio */
+    public static function nombrePropio(string $valor): string
+    {
+        $valor = trim(preg_replace('/s+/u', ' ', $valor));
+        if ($valor === mb_strtolower($valor) || $valor === mb_strtoupper($valor)) {
+            $valor = mb_convert_case(mb_strtolower($valor), MB_CASE_TITLE);
+            $valor = preg_replace_callback('/ (De|Del|La|Las|Los|Y) /u', fn($m) => ' ' . mb_strtolower($m[1]) . ' ', $valor);
+        }
+        return $valor;
     }
 
     /** Quita guiones/espacios y devuelve el cero inicial que Excel borra en las cédulas de 9 dígitos */

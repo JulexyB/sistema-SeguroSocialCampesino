@@ -111,7 +111,7 @@ class ImportarSociosTest extends TestCase
         $filas = collect($r->json('filas'));
         $this->assertSame(['1971-07-26', '1971-06-18', '1978-09-27', '1948-12-01', '1949-07-05'], $filas->pluck('datos.fecha_nacimiento')->all());
         $this->assertSame([4, 5, 4, 4, 4], $filas->pluck('fila')->all()); // número de fila real de Excel
-        $this->assertSame(['fecha_nacimiento', 'telefono', 'correo_personal'], array_values(array_diff(array_keys($r->json('columnas.detectadas')), ['cedula', 'nombres_completos'])));
+        $this->assertSame(['fecha_nacimiento', 'genero', 'lugar_nacimiento', 'telefono', 'correo_personal'], array_values(array_diff(array_keys($r->json('columnas.detectadas')), ['cedula', 'nombres_completos'])));
 
         // Se elige a mano la categoría de la hoja que no se reconoció, y se importa todo
         $jubCom = CategoriaSocio::where('nombre_categoria', 'Jubilado - Comuneros')->value('id');
@@ -120,7 +120,10 @@ class ImportarSociosTest extends TestCase
         $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $jubCom]), 'confirmar' => 1])
             ->assertCreated()->assertJsonPath('importados', 5);
 
-        $this->assertSame($jubCom, Socio::where('cedula', self::cedula('130991905'))->value('id_categoria_actual'));
+        $felix = Socio::where('cedula', self::cedula('130991905'))->first();
+        $this->assertSame($jubCom, $felix->id_categoria_actual);
+        $this->assertSame('Masculino', $felix->genero);
+        $this->assertSame('Portoviejo', $felix->lugar_nacimiento); // venía "portoviejo"
         $this->assertSame(1, Socio::whereHas('categoria', fn($q) => $q->where('nombre_categoria', 'Comuneros y Seguridad Social'))->count());
     }
 
@@ -258,6 +261,7 @@ class ImportarSociosTest extends TestCase
             ->assertJsonPath('columnas.faltantes', []);
         $this->assertSame(['Comuneros', 'Jubilado - Seguro Social Campesino'], collect($r->json('filas'))->pluck('datos.categoria')->all());
         $this->assertSame(['titulo', 'titulo'], collect($r->json('hojas'))->pluck('origen')->all());
+        $this->assertStringContainsString('<formula1>"Masculino,Femenino"</formula1>', file_get_contents('zip://' . $ruta . '#xl/worksheets/sheet2.xml'));
     }
 
     public function test_un_socio_no_puede_importar(): void
@@ -265,6 +269,27 @@ class ImportarSociosTest extends TestCase
         $cuenta = $this->cuentaDeSocio($this->crearSocio());
         $this->como($cuenta)->post('/api/socios/importar', ['archivo' => UploadedFile::fake()->create('a.csv', 1)], ['Accept' => 'application/json'])
             ->assertForbidden();
+    }
+
+    public function test_genero_y_lugar_de_nacimiento(): void
+    {
+        foreach (['M' => 'Masculino', 'masculino' => 'Masculino', 'Hombre' => 'Masculino', 'F' => 'Femenino', 'MUJER' => 'Femenino', 'x' => null] as $t => $esperado) {
+            $this->assertSame($esperado, ImportadorSocios::genero($t), $t);
+        }
+        $this->assertSame('Santa Ana de Vuelta Larga', ImportadorSocios::nombrePropio('SANTA ANA DE VUELTA LARGA'));
+        $this->assertSame('Portoviejo', ImportadorSocios::nombrePropio('  portoviejo '));
+        $this->assertSame('McDonald', ImportadorSocios::nombrePropio('McDonald')); // mezcla: se respeta
+
+        // También desde el formulario de registro y la edición de la ficha
+        $secre = $this->secretaria();
+        $id = $this->como($secre)->postJson('/api/socios', [
+            'cedula' => self::cedula('130555444'), 'nombres_completos' => 'Ana Pin', 'fecha_ingreso' => '2024-01-01',
+            'id_categoria_actual' => CategoriaSocio::value('id'), 'genero' => 'Femenino', 'lugar_nacimiento' => 'Rocafuerte',
+        ])->assertCreated()->json('id_socio');
+        $this->como($secre)->getJson("/api/socios/{$id}/ficha")->assertJsonPath('socio.genero', 'Femenino')->assertJsonPath('socio.lugar_nacimiento', 'Rocafuerte');
+        $this->como($secre)->putJson("/api/socios/{$id}", ['genero' => 'Otro'])->assertStatus(422);
+        $this->como($secre)->putJson("/api/socios/{$id}", ['lugar_nacimiento' => 'Portoviejo'])->assertOk();
+        $this->assertSame('Portoviejo', Socio::find($id)->lugar_nacimiento);
     }
 
     public function test_validacion_de_cedula_ecuatoriana(): void

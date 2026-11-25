@@ -1,4 +1,5 @@
 import logoSimbolo from '../assets/logo-simbolo.png';
+import logoHorizontal from '../assets/logo-horizontal.png';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Form, Input, Button, Alert } from 'antd';
@@ -76,7 +77,7 @@ export default function Login() {
       {/* Formulario */}
       <section className="login-panel">
         <div className="login-form page-enter">
-          <div className="brand-mark brand-logo" style={{ width: 64, height: 64, borderRadius: 18, marginBottom: 28 }}><img src={logoSimbolo} alt="Seguro Social Campesino" /></div>
+          <img src={logoHorizontal} alt="IESS · Seguro Social Campesino" style={{ width: 260, maxWidth: '100%', height: 'auto', display: 'block', marginBottom: 28 }} />
           <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>Bienvenido de nuevo</h1>
           <p style={{ color: '#64748B', margin: '8px 0 28px', fontSize: 14.5 }}>
             Ingresa con tu correo institucional para continuar.

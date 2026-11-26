@@ -22,6 +22,7 @@ use App\Http\Controllers\SaldoAnteriorController;
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1'); // fuera del middleware: acepta tokens vencidos
 Route::get('/config/publica', [ConfiguracionController::class, 'publica']); // datos de contacto y pago (app móvil)
+Route::get('/privacidad', [ConfiguracionController::class, 'privacidad']); // aviso de privacidad (público)
 
 // Rutas protegidas
 Route::middleware('auth.jwt')->group(function () {

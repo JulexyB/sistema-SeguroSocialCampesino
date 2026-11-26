@@ -1,6 +1,7 @@
 import api from './api.js';
 
 export const login = (correo, password) => api.post('/auth/login', { correo, password });
+export const getPrivacidad = () => api.get('/privacidad');
 
 export const getMiPerfil = () => api.get('/usuarios/mi-perfil');
 export const actualizarMiPerfil = (data) => api.put('/usuarios/mi-perfil', data);

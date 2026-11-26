@@ -123,6 +123,9 @@ export default function Login() {
           <div style={{ marginTop: 28, padding: 14, borderRadius: 12, background: '#F8FAFC', border: '1px solid #EEF1F6', fontSize: 12.5, color: '#64748B' }}>
             ¿Olvidaste tu contraseña? Comunícate con la secretaría de la organización para restablecerla.
           </div>
+          <div style={{ marginTop: 16, textAlign: 'center', fontSize: 12.5 }}>
+            <a href="/privacidad" onClick={(e) => { e.preventDefault(); navigate('/privacidad'); }}>Aviso de privacidad</a>
+          </div>
         </div>
       </section>
     </div>

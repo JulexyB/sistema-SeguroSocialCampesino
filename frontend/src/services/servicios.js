@@ -1,5 +1,7 @@
 import api from './api.js';
 
+export const getPrivacidad = () => api.get('/privacidad');
+
 // ── Auth ──────────────────────────────────────────────────────────────────
 export const login = (correo, password) =>
   api.post('/auth/login', { correo, password });

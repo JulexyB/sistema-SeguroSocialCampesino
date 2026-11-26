@@ -13,6 +13,16 @@ class PermisosTest extends TestCase
         $this->getJson('/api/cuotas/mis-cuotas')->assertUnauthorized();
     }
 
+    public function test_el_aviso_de_privacidad_es_publico_y_usa_los_datos_de_contacto(): void
+    {
+        \App\Models\Configuracion::updateOrCreate(['clave' => 'org_correo'], ['valor' => 'ssc@ejemplo.test']);
+        \App\Models\Configuracion::limpiarCache();
+
+        $r = $this->getJson('/api/privacidad')->assertOk()->assertJsonStructure(['titulo', 'version', 'introduccion', 'secciones']);
+        $this->assertContains('Correo: ssc@ejemplo.test', $r->json('secciones.0.lista'));
+        $this->assertGreaterThanOrEqual(8, count($r->json('secciones')));
+    }
+
     public function test_un_socio_solo_ve_sus_propios_datos(): void
     {
         $socio = $this->crearSocio();

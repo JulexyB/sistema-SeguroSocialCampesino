@@ -26,6 +26,12 @@ class ConfiguracionController extends Controller
         return response()->json(array_intersect_key(Configuracion::todas(), array_flip(Configuracion::PUBLICAS)));
     }
 
+    /** Aviso de privacidad, con los datos de contacto de la organización */
+    public function privacidad()
+    {
+        return response()->json(\App\Support\AvisoPrivacidad::contenido());
+    }
+
     public function index()
     {
         return response()->json(Configuracion::todas());

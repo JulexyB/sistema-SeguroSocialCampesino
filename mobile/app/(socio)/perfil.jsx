@@ -207,7 +207,12 @@ export default function Perfil() {
             <ListItem
               icon="help-buoy-outline" tone="primary"
               title="Ayuda y contacto" subtitle="WhatsApp de la secretaría y preguntas frecuentes"
-              onPress={() => router.push('/ayuda')} last
+              onPress={() => router.push('/ayuda')}
+            />
+            <ListItem
+              icon="shield-checkmark-outline" tone="primary"
+              title="Aviso de privacidad" subtitle="Qué datos guardamos y cuáles son tus derechos"
+              onPress={() => router.push('/privacidad')} last
             />
           </Card>
 

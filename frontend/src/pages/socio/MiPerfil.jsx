@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Card, Button, Modal, Form, Input, message, Skeleton, Empty } from 'antd';
 import {
   EditOutlined, LockOutlined, CalendarOutlined, TagOutlined,
@@ -204,6 +205,11 @@ export default function MiPerfil() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <div style={{ marginTop: 16, textAlign: 'center', fontSize: 13 }}>
+        <Link to="/privacidad">Aviso de privacidad</Link>
+        <span style={{ color: '#94A3B8' }}> · qué datos tuyos guardamos y cuáles son tus derechos</span>
+      </div>
     </Layout>
   );
 }

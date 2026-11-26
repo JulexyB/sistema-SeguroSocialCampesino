@@ -15,6 +15,7 @@ import MiDia from './pages/MiDia.jsx';
 import MiCuenta from './pages/MiCuenta.jsx';
 import Reuniones from './pages/Reuniones.jsx';
 import SaldosAnteriores from './pages/SaldosAnteriores.jsx';
+import Privacidad from './pages/Privacidad.jsx';
 import ReunionDetalle from './pages/ReunionDetalle.jsx';
 import Configuracion from './pages/Configuracion.jsx';
 import Usuarios from './pages/Usuarios.jsx';
@@ -31,6 +32,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/privacidad" element={<Privacidad />} />
 
           <Route path="/inicio" element={
             <RutaProtegida roles={['Directiva']}>

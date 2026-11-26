@@ -130,6 +130,7 @@ export default function Login() {
               <Ionicons name="lock-closed" size={13} color={colors.textLight} />
               <Text style={s.footerText}>Conexión segura · Solo para socios afiliados</Text>
             </View>
+            <Text style={s.privacidad} onPress={() => router.push('/privacidad')}>Aviso de privacidad</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -153,6 +154,7 @@ const s = StyleSheet.create({
     borderWidth: 4, borderColor: 'rgba(255,255,255,0.18)',
   },
   logoImg: { width: 150, height: 150 },
+  privacidad: { textAlign: 'center', color: colors.primary, fontSize: 13, fontWeight: '600', marginTop: 10, paddingVertical: 6 },
   brand: { color: '#fff', fontSize: 23, fontWeight: '800', textAlign: 'center' },
   brandSub: { color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: '600', marginTop: 4 },
   brandLoc: { color: 'rgba(255,255,255,0.55)', fontSize: 12, marginTop: 2 },

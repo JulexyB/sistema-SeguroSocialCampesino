@@ -140,6 +140,10 @@ export default function MiCuenta() {
               </div>
             </div>
           </Card>
+          <div style={{ marginTop: 12, fontSize: 13 }}>
+            <a href="/privacidad" onClick={(e) => { e.preventDefault(); navigate('/privacidad'); }}>Aviso de privacidad</a>
+            <span style={{ color: '#94A3B8' }}> · cómo se protegen los datos de los socios</span>
+          </div>
         </div>
       </div>
     </Layout>

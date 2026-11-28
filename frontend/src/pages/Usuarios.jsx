@@ -31,22 +31,19 @@ export default function Usuarios() {
   const esDirectiva = usuario?.rol === 'Directiva';
   const [formCrear]    = Form.useForm();
   const [claveTemporal, setClaveTemporal] = useState(null); // { correo, temporal }
+  const [cambiando, setCambiando] = useState(null);         // id del usuario cuyo estado se está guardando
   const rolElegido = Form.useWatch('id_rol', formCrear);
 
   useEffect(() => { cargarDatos(); }, []);
 
   async function cargarDatos() {
     setCargando(true);
-    try {
-      const [usersRes, sociosRes] = await Promise.all([
-        getUsuarios(),
-        getSociosSinUsuario(),
-      ]);
-      setUsuarios(usersRes.data);
-      setSociosSin(sociosRes.data);
-    } finally {
-      setCargando(false);
-    }
+    // Cada consulta por separado: si una falla, la otra igual se muestra
+    const [usersRes, sociosRes] = await Promise.allSettled([getUsuarios(), getSociosSinUsuario()]);
+    if (usersRes.status === 'fulfilled') setUsuarios(usersRes.value.data);
+    if (sociosRes.status === 'fulfilled') setSociosSin(sociosRes.value.data);
+    if (usersRes.status === 'rejected') message.error('No se pudo actualizar la lista de usuarios. Recarga la página.');
+    setCargando(false);
   }
 
   async function handleCrear(valores) {
@@ -70,13 +67,18 @@ export default function Usuarios() {
     }
   }
 
-  async function handleToggle(id, estadoActual) {
+  async function handleToggle(id) {
+    if (cambiando) return; // evita un segundo clic mientras se guarda (lo desharía)
+    setCambiando(id);
     try {
-      await toggleEstadoUsuario(id);
-      message.success(`Usuario ${estadoActual ? 'desactivado' : 'activado'}`);
-      cargarDatos();
+      const { data } = await toggleEstadoUsuario(id);
+      // Se muestra de inmediato el estado que confirmó el servidor
+      setUsuarios((lista) => lista.map((u) => (u.id_usuario === id ? { ...u, estado_activo: data.estado_activo } : u)));
+      message.success(data.mensaje || (data.estado_activo ? 'Usuario activado' : 'Usuario desactivado'));
     } catch (err) {
       message.error(err.response?.data?.mensaje || 'Error al cambiar estado');
+    } finally {
+      setCambiando(null);
     }
   }
 
@@ -120,7 +122,8 @@ export default function Usuarios() {
       render: (_, r) => (
         <Tooltip title={!r.gestionable ? sinPermiso(r) : (r.estado_activo ? 'Clic para desactivar' : 'Clic para activar')}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <Switch size="small" checked={r.estado_activo} disabled={!r.gestionable} onChange={() => handleToggle(r.id_usuario, r.estado_activo)} />
+            <Switch size="small" checked={r.estado_activo} disabled={!r.gestionable || (cambiando && cambiando !== r.id_usuario)}
+              loading={cambiando === r.id_usuario} onChange={() => handleToggle(r.id_usuario)} />
             <span style={{ fontSize: 13, color: r.estado_activo ? '#15803D' : '#94A3B8', fontWeight: 600 }}>
               {r.estado_activo ? 'Activo' : 'Inactivo'}
             </span>

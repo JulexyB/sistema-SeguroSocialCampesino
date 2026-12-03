@@ -41,7 +41,8 @@ class SaldoAnteriorTest extends TestCase
 
         $lista = $this->como($secre)->getJson('/api/saldos-anteriores')->assertOk();
         $this->assertSame('15.00', $lista->json('resumen.total_pendiente'));
-        $this->assertSame('2026-10-31', $lista->json('fecha_corte_sugerida') ?? '2026-10-31');
+        // Sin cuotas en el sistema, se sugiere como corte el último día del mes anterior
+        $this->assertSame(now()->startOfMonth()->subDay()->toDateString(), $lista->json('fecha_corte_sugerida'));
     }
 
     public function test_se_cobra_por_partes_y_al_anular_el_recibo_vuelve_la_deuda(): void

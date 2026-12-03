@@ -160,6 +160,31 @@ class CobrosTest extends TestCase
         $this->assertSame('4.50', $r->json('resumen.saldo_disponible'));
     }
 
+    public function test_el_balance_anual_suma_el_anio_y_acumula_mes_a_mes(): void
+    {
+        $socio = $this->crearSocio(); // $2.00
+        $enero = $this->periodoConCuotas(1, 2025);
+        $febrero = $this->periodoConCuotas(2, 2025);
+        $diciembre = $this->periodoConCuotas(12, 2024); // otro año: no debe sumar
+        $secre = $this->secretaria();
+        foreach ([$enero, $febrero, $diciembre] as $p) {
+            $this->como($secre)->postJson('/api/cuotas/pagar-varias', ['ids' => [$this->cuotaDe($socio, $p)->id]])->assertCreated();
+        }
+        $this->como($secre)->postJson('/api/egresos', ['concepto' => 'Papelería', 'monto' => 0.5, 'fecha' => '2025-02-10'])->assertCreated();
+
+        $r = $this->como($this->directiva())->getJson('/api/balance?anio=2025')->assertOk();
+        $this->assertSame('4.00', $r->json('resumen.total_ingresos'));
+        $this->assertSame('0.50', $r->json('resumen.total_egresos'));
+        $this->assertSame('3.50', $r->json('resumen.saldo_disponible'));
+        $this->assertCount(12, $r->json('mensual')); // año pasado: los 12 meses
+        $this->assertSame(['2.00', '2.00', '0.00'], array_column(array_slice($r->json('mensual'), 0, 3), 'ingresos'));
+        $this->assertSame(['2.00', '3.50', '3.50'], array_column(array_slice($r->json('mensual'), 0, 3), 'acumulado'));
+        $this->assertSame('3.50', $r->json('mensual.11.acumulado'));
+
+        $pdf = $this->como($this->directiva())->get('/api/balance/pdf?anio=2025')->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+    }
+
     public function test_cierre_de_caja_genera_el_pdf_del_dia(): void
     {
         $socio = $this->crearSocio();

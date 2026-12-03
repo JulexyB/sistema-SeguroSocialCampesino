@@ -91,9 +91,10 @@ export const eliminarEgreso = (id) => api.delete(`/egresos/${id}`);
 
 // ── Balance ──────────────────────────────────────────────────────────────
 export const getBalance = (params) => api.get('/balance', { params });
-export const abrirBalancePdf = (idPeriodo) => {
+// params: { id_periodo } para un mes, { anio } para el acumulado del año, {} para todo
+export const abrirBalancePdf = (params = {}) => {
   const q = new URLSearchParams({ token: localStorage.getItem('token') || '' });
-  if (idPeriodo) q.set('id_periodo', idPeriodo);
+  Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });
   window.open(`${api.defaults.baseURL}/balance/pdf?${q}`, '_blank');
 };
 

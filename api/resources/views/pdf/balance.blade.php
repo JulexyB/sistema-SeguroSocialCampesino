@@ -71,6 +71,25 @@
     <td class="card saldo"><div class="k">Saldo disponible</div><div class="v">{{ $saldo < 0 ? '−' : '' }}{{ $m(abs($saldo)) }}</div></td>
   </tr></table>
 
+  @if (!empty($d['mensual']))
+    <h2>Resultado mes a mes y saldo acumulado</h2>
+    <table class="t">
+      <thead><tr><th>Mes</th><th class="r">Ingresos</th><th class="r">Egresos</th><th class="r">Saldo del mes</th><th class="r">Acumulado</th></tr></thead>
+      <tbody>
+        @foreach ($d['mensual'] as $fila)
+          <tr>
+            <td>{{ $fila['nombre'] }}</td>
+            <td class="r verde">{{ $m($fila['ingresos']) }}</td>
+            <td class="r rojo">{{ $m($fila['egresos']) }}</td>
+            <td class="r">{{ (float) $fila['saldo'] < 0 ? '−' : '' }}{{ $m(abs((float) $fila['saldo'])) }}</td>
+            <td class="r"><b>{{ (float) $fila['acumulado'] < 0 ? '−' : '' }}{{ $m(abs((float) $fila['acumulado'])) }}</b></td>
+          </tr>
+        @endforeach
+        <tr class="total"><td>Total del año</td><td class="r">{{ $m($r['total_ingresos']) }}</td><td class="r">{{ $m($r['total_egresos']) }}</td><td></td><td class="r">{{ $saldo < 0 ? '−' : '' }}{{ $m(abs($saldo)) }}</td></tr>
+      </tbody>
+    </table>
+  @endif
+
   <h2>Ingresos por forma de pago</h2>
   <table class="t">
     <thead><tr><th>Forma de pago</th><th class="r">N° de pagos</th><th class="r">Total</th></tr></thead>

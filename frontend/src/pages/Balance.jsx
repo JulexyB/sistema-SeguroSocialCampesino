@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Card, Table, Select, Button, Empty, Skeleton } from 'antd';
+import { Card, Table, Select, Button, Empty, Skeleton, Segmented } from 'antd';
 import {
   RiseOutlined, FallOutlined, FilePdfOutlined, BarChartOutlined,
   WalletOutlined, ExceptionOutlined, CalendarOutlined,
@@ -20,11 +20,13 @@ const formasPago = [
 export default function Balance() {
   const [periodos, setPeriodos] = useState([]);
   const [periodoSel, setPeriodoSel] = useState('');
+  const [modo, setModo] = useState('mes');                       // 'mes' | 'anio'
+  const [anioSel, setAnioSel] = useState(new Date().getFullYear());
   const [balance, setBalance] = useState(null);
   const [cargando, setCargando] = useState(false);
 
   useEffect(() => { cargarPeriodos(); }, []);
-  useEffect(() => { cargarBalance(); }, [periodoSel]);
+  useEffect(() => { cargarBalance(); }, [periodoSel, modo, anioSel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function cargarPeriodos() {
     const { data } = await getPeriodos();
@@ -35,7 +37,7 @@ export default function Balance() {
   async function cargarBalance() {
     setCargando(true);
     try {
-      const params = periodoSel ? { id_periodo: periodoSel } : {};
+      const params = modo === 'anio' ? { anio: anioSel } : (periodoSel ? { id_periodo: periodoSel } : {});
       const { data } = await getBalance(params);
       setBalance(data);
     } finally {
@@ -44,7 +46,7 @@ export default function Balance() {
   }
 
   function exportarPDF() {
-    abrirBalancePdf(periodoSel);
+    abrirBalancePdf(modo === 'anio' ? { anio: anioSel } : { id_periodo: periodoSel });
   }
 
   const r = balance?.resumen;
@@ -55,6 +57,22 @@ export default function Balance() {
   const totalPfp = formasPago.reduce((a, f) => a + parseFloat(pfp?.[f.key]?.total || 0), 0);
   const periodoActual = periodos.find((p) => String(p.id_periodo) === periodoSel);
   const maxBarra = Math.max(ingresos, egresos, 1);
+  const anios = [...new Set([new Date().getFullYear(), ...periodos.map((p) => p.anio)])].sort((a, b) => b - a);
+  const mensual = modo === 'anio' ? (balance?.mensual || []) : [];
+  const signo = (v) => `${parseFloat(v) < 0 ? '−' : ''}${money(Math.abs(parseFloat(v || 0)))}`;
+  const columnasMensual = [
+    { title: 'Mes', dataIndex: 'nombre', key: 'nombre', render: (v) => <span style={{ fontWeight: 600 }}>{v}</span> },
+    { title: 'Ingresos', dataIndex: 'ingresos', key: 'ingresos', align: 'right', render: (v) => <Money value={v} tone="success" strong={false} /> },
+    { title: 'Egresos', dataIndex: 'egresos', key: 'egresos', align: 'right', render: (v) => <Money value={v} tone="danger" strong={false} /> },
+    {
+      title: 'Saldo del mes', dataIndex: 'saldo', key: 'saldo', align: 'right', responsive: ['sm'],
+      render: (v) => <span className="num" style={{ color: parseFloat(v) < 0 ? colors.danger : undefined }}>{signo(v)}</span>,
+    },
+    {
+      title: 'Acumulado', dataIndex: 'acumulado', key: 'acumulado', align: 'right',
+      render: (v) => <span className="num" style={{ fontWeight: 800, color: parseFloat(v) < 0 ? colors.danger : colors.text }}>{signo(v)}</span>,
+    },
+  ];
 
   const columnasIngresos = [
     { title: 'Fecha', dataIndex: 'fecha_pago', key: 'fecha_pago', width: 120, render: formatFecha },
@@ -85,8 +103,14 @@ export default function Balance() {
       <PageHeader
         eyebrow={<><BarChartOutlined /> Finanzas</>}
         title="Balance financiero"
-        subtitle={periodoActual ? `Informe de ${meses[periodoActual.mes - 1]} ${periodoActual.anio}` : 'Acumulado de todos los períodos'}
+        subtitle={modo === 'anio' ? `Acumulado del año ${anioSel}, mes a mes`
+          : periodoActual ? `Informe de ${meses[periodoActual.mes - 1]} ${periodoActual.anio}` : 'Acumulado de todos los períodos'}
         actions={<>
+          <Segmented value={modo} onChange={setModo} options={[{ label: 'Por mes', value: 'mes' }, { label: 'Por año', value: 'anio' }]} />
+          {modo === 'anio' ? (
+            <Select value={anioSel} onChange={setAnioSel} style={{ width: 130 }} suffixIcon={<CalendarOutlined />}
+              options={anios.map((a) => ({ value: a, label: `Año ${a}` }))} />
+          ) : (
           <Select
             value={periodoSel || undefined}
             onChange={(val) => setPeriodoSel(val || '')}
@@ -101,6 +125,7 @@ export default function Balance() {
               </Option>
             ))}
           </Select>
+          )}
           <Button type="primary" icon={<FilePdfOutlined />} onClick={exportarPDF} disabled={!balance}>
             Exportar PDF
           </Button>
@@ -108,7 +133,7 @@ export default function Balance() {
       />
 
       <StatGrid>
-        <StatCard featured label="Saldo disponible" icon={<WalletOutlined />} loading={cargando}
+        <StatCard featured label={modo === 'anio' ? `Saldo acumulado ${anioSel}` : 'Saldo disponible'} icon={<WalletOutlined />} loading={cargando}
           value={`${saldo >= 0 ? '+' : '−'}${money(Math.abs(saldo))}`}
           hint={saldo >= 0 ? 'Balance positivo' : 'Balance negativo'} />
         <StatCard label="Total ingresos" value={money(ingresos)} icon={<RiseOutlined />} tone="success" valueColor={colors.success} loading={cargando}
@@ -171,6 +196,33 @@ export default function Balance() {
           )}
         </Card>
       </div>
+
+      {modo === 'anio' && (
+        <Card
+          className="table-card"
+          title={<span><CalendarOutlined style={{ color: colors.primary, marginRight: 8 }} />Mes a mes y saldo acumulado · {anioSel}</span>}
+          style={{ marginBottom: 16 }}
+        >
+          <Table
+            columns={columnasMensual}
+            dataSource={mensual}
+            rowKey="mes"
+            loading={cargando}
+            pagination={false}
+            size="middle"
+            locale={{ emptyText: <Empty description="Este año todavía no tiene meses transcurridos" /> }}
+            summary={() => mensual.length > 0 && (
+              <Table.Summary.Row>
+                <Table.Summary.Cell index={0}><b>Total del año</b></Table.Summary.Cell>
+                <Table.Summary.Cell index={1} align="right"><Money value={ingresos} tone="success" /></Table.Summary.Cell>
+                <Table.Summary.Cell index={2} align="right"><Money value={egresos} tone="danger" /></Table.Summary.Cell>
+                <Table.Summary.Cell index={3} />
+                <Table.Summary.Cell index={4} align="right"><span className="num" style={{ fontWeight: 800 }}>{signo(saldo)}</span></Table.Summary.Cell>
+              </Table.Summary.Row>
+            )}
+          />
+        </Card>
+      )}
 
       <Card
         className="table-card"

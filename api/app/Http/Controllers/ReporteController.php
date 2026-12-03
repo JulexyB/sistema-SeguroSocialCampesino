@@ -186,7 +186,57 @@ class ReporteController extends Controller
 
     public function balance(Request $request)
     {
-        return response()->json($this->datosBalance($request->id_periodo));
+        $request->validate(['anio' => 'nullable|integer|min:2020|max:2100', 'id_periodo' => 'nullable|integer']);
+        if ($request->anio) {
+            return response()->json($this->balanceAnual((int) $request->anio));
+        }
+        return response()->json($this->datosBalance($this->filtroPeriodo($request->id_periodo)));
+    }
+
+    private const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+    /**
+     * Qué entra en un balance: las cuotas y multas de ciertos períodos, y los abonos a saldos
+     * anteriores y egresos entre dos fechas. null = todo.
+     */
+    private function filtroPeriodo($idPeriodo): ?array
+    {
+        $p = $idPeriodo ? Periodo::find($idPeriodo) : null;
+        return $p ? ['periodos' => [$p->id], 'desde' => $p->fecha_inicio->format('Y-m-d'), 'hasta' => $p->fecha_fin->format('Y-m-d')] : null;
+    }
+
+    private function filtroMes(int $anio, int $mes): array
+    {
+        $ini = \Carbon\Carbon::create($anio, $mes, 1);
+        return [
+            'periodos' => Periodo::where('anio', $anio)->where('mes', $mes)->pluck('id')->all(),
+            'desde' => $ini->toDateString(), 'hasta' => $ini->copy()->endOfMonth()->toDateString(),
+        ];
+    }
+
+    /** Balance de un año completo, con el resultado de cada mes y el saldo acumulado */
+    private function balanceAnual(int $anio): array
+    {
+        $datos = $this->datosBalance([
+            'periodos' => Periodo::where('anio', $anio)->pluck('id')->all(),
+            'desde' => "{$anio}-01-01", 'hasta' => "{$anio}-12-31",
+        ]);
+
+        $acumulado = 0.0;
+        $mensual = [];
+        $ultimoMes = $anio < now()->year ? 12 : ($anio > now()->year ? 0 : now()->month);
+        for ($m = 1; $m <= $ultimoMes; $m++) {
+            $r = $this->datosBalance($this->filtroMes($anio, $m), false)['resumen'];
+            $saldoMes = (float) $r['total_ingresos'] - (float) $r['total_egresos'];
+            $acumulado += $saldoMes;
+            $mensual[] = [
+                'mes' => $m, 'nombre' => self::MESES[$m - 1],
+                'ingresos' => $r['total_ingresos'], 'egresos' => $r['total_egresos'],
+                'saldo' => number_format($saldoMes, 2, '.', ''), 'acumulado' => number_format($acumulado, 2, '.', ''),
+            ];
+        }
+
+        return $datos + ['anio' => $anio, 'mensual' => $mensual];
     }
 
     /** Balance en PDF (A4), con los mismos datos que la pantalla */
@@ -196,10 +246,11 @@ class ReporteController extends Controller
             return response()->json(['mensaje' => 'Falta instalar la librería de PDF (composer require dompdf/dompdf)'], 500);
         }
 
-        $datos   = $this->datosBalance($request->id_periodo);
-        $periodo = $request->id_periodo ? Periodo::find($request->id_periodo) : null;
-        $meses   = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-        $titulo  = $periodo ? $meses[$periodo->mes - 1] . ' ' . $periodo->anio : 'Todos los períodos';
+        $anio    = $request->integer('anio') ?: null;
+        $periodo = !$anio && $request->id_periodo ? Periodo::find($request->id_periodo) : null;
+        $datos   = $anio ? $this->balanceAnual($anio) : $this->datosBalance($this->filtroPeriodo($periodo?->id));
+        $titulo  = $anio ? "Año {$anio} (acumulado)"
+            : ($periodo ? self::MESES[$periodo->mes - 1] . ' ' . $periodo->anio : 'Todos los períodos');
 
         $html = view('pdf.balance', [
             'd'        => $datos,
@@ -212,31 +263,30 @@ class ReporteController extends Controller
         $pdf->setPaper('A4', 'portrait');
         $pdf->render();
 
-        $archivo = 'balance-' . ($periodo ? sprintf('%d-%02d', $periodo->anio, $periodo->mes) : 'general') . '.pdf';
+        $archivo = 'balance-' . ($anio ? "anual-{$anio}" : ($periodo ? sprintf('%d-%02d', $periodo->anio, $periodo->mes) : 'general')) . '.pdf';
         return response($pdf->output(), 200, [
             'Content-Type'        => 'application/pdf',
             'Content-Disposition' => "inline; filename={$archivo}",
         ]);
     }
 
-    private function datosBalance($idPeriodo): array
+    /**
+     * @param array|null $f filtro de filtroPeriodo()/filtroMes() (null = todo)
+     * @param bool $detalle false = solo el resumen (para el desglose mensual)
+     */
+    private function datosBalance(?array $f, bool $detalle = true): array
     {
-        // Rango de fechas del período, para filtrar los egresos (que no tienen período propio)
-        $periodo = $idPeriodo ? Periodo::find($idPeriodo) : null;
-        $filtrarEgresos = fn($q) => $q->when($periodo, fn($x) => $x->whereBetween('egresos.fecha', [
-            $periodo->fecha_inicio->format('Y-m-d'),
-            $periodo->fecha_fin->format('Y-m-d'),
-        ]));
+        // Los egresos no tienen período propio: se filtran por fecha
+        $filtrarEgresos = fn($q) => $q->when($f, fn($x) => $x->whereBetween('egresos.fecha', [$f['desde'], $f['hasta']]));
 
-        // Líneas cobradas en recibos vigentes: cuotas y multas (cada una con su período)
+        // Líneas cobradas en recibos vigentes: cuotas y multas por su período; abonos a saldos anteriores por la fecha de pago
         $lineas = fn() => DetalleComprobante::join('comprobantes_ingreso as ci', 'detalle_comprobantes.id_comprobante', '=', 'ci.id')
             ->leftJoin('cuotas_mensuales as cm', 'detalle_comprobantes.id_cuota', '=', 'cm.id')
             ->leftJoin('multas_sanciones as ms', 'detalle_comprobantes.id_multa', '=', 'ms.id')
             ->where('ci.estado', 'Activo')
-            ->when($periodo, fn($q) => $q->where(fn($w) => $w->where('cm.id_periodo', $periodo->id)->orWhere('ms.id_periodo', $periodo->id)
-                ->orWhere(fn($s) => $s->whereNotNull('detalle_comprobantes.id_saldo_anterior')->whereBetween('ci.fecha_pago', [
-                    $periodo->fecha_inicio->format('Y-m-d'), $periodo->fecha_fin->format('Y-m-d'),
-                ]))));
+            ->when($f, fn($q) => $q->where(fn($w) => $w->whereIn('cm.id_periodo', $f['periodos'])->orWhereIn('ms.id_periodo', $f['periodos'])
+                ->orWhere(fn($s) => $s->whereNotNull('detalle_comprobantes.id_saldo_anterior')
+                    ->whereBetween('ci.fecha_pago', [$f['desde'], $f['hasta']]))));
 
         // Ingresos por forma de pago
         $ingresosPorForma = $lineas()
@@ -252,13 +302,13 @@ class ReporteController extends Controller
         $totalEgresos  = $filtrarEgresos(Egreso::query())->sum('monto');
         $saldo         = $totalIngresos - $totalEgresos;
 
-        $detalleIngresos = $lineas()
+        $detalleIngresos = !$detalle ? collect() : $lineas()
             ->join('socios as s', 'ci.id_socio', '=', 's.id')
             ->select('ci.fecha_pago', 'ci.forma_pago', 's.nombres_completos', 's.cedula', 'detalle_comprobantes.descripcion_rubro', 'detalle_comprobantes.tipo_rubro', 'detalle_comprobantes.monto_cobrado')
             ->orderByDesc('ci.fecha_pago')
             ->get();
 
-        $detalleEgresos = $filtrarEgresos(Egreso::join('usuarios as u', 'egresos.id_usuario', '=', 'u.id'))
+        $detalleEgresos = !$detalle ? collect() : $filtrarEgresos(Egreso::join('usuarios as u', 'egresos.id_usuario', '=', 'u.id'))
             ->select('egresos.*', 'u.correo as registrado_por')
             ->orderByDesc('egresos.fecha')
             ->get();

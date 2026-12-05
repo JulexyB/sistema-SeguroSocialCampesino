@@ -76,11 +76,14 @@ export default function Socios() {
   }
 
   const n = normalizar(busqueda.trim());
+  const numBuscado = n.replace(/^n[°º]?\s*/, '');
   const sociosFiltrados = socios.filter((s) =>
-    (!filtroCategoria || s.id_categoria_actual === filtroCategoria) &&
-    (!n || normalizar(s.nombres_completos).includes(n) || String(s.cedula).includes(n)
-      || String(s.numero_socio ?? '') === n.replace(/^n[°º]?\s*/, '') || String(s.numero_afiliacion ?? '').includes(n))
+    (!filtroCategoria || (filtroCategoria === 'confirmar' ? s.categoria_por_confirmar : s.id_categoria_actual === filtroCategoria && !s.categoria_por_confirmar)) &&
+    (!n || normalizar(s.nombres_completos).includes(n) || String(s.cedula ?? '').includes(n)
+      || String(s.numero_socio ?? '') === numBuscado || String(s.numero_jubilado ?? '') === numBuscado.replace(/^j/, '')
+      || String(s.numero_afiliacion ?? '').includes(n))
   );
+  const porConfirmar = socios.filter((s) => s.categoria_por_confirmar).length;
   const conApp = socios.filter((s) => s.tiene_cuenta).length;
   const activos = socios.filter((s) => s.estado_actividad === 'Activo').length;
 
@@ -88,9 +91,12 @@ export default function Socios() {
     exportarExcel('socios', [
       { titulo: 'Nº socio', valor: (s) => s.numero_socio },
       { titulo: 'Nº afiliación', valor: (s) => s.numero_afiliacion },
+      { titulo: 'Nº jubilado', valor: (s) => s.numero_jubilado },
+      { titulo: 'Nº carpeta', valor: (s) => s.numero_carpeta },
       { titulo: 'Cédula', valor: (s) => s.cedula },
       { titulo: 'Nombres', valor: (s) => s.nombres_completos },
-      { titulo: 'Categoría', valor: (s) => s.nombre_categoria },
+      { titulo: 'Categoría', valor: (s) => (s.categoria_por_confirmar ? 'Por confirmar' : s.nombre_categoria) },
+      { titulo: 'Observación del padrón', valor: (s) => s.observacion },
       { titulo: 'Cuota mensual', valor: (s) => s.cuota_mensual },
       { titulo: 'Celular', valor: (s) => s.telefono },
       { titulo: 'Correo', valor: (s) => s.correo_personal },
@@ -108,21 +114,25 @@ export default function Socios() {
     {
       title: 'Nº', dataIndex: 'numero_socio', key: 'numero_socio', width: 70, align: 'center',
       sorter: (a, b) => (a.numero_socio ?? Infinity) - (b.numero_socio ?? Infinity),
-      render: (v) => (v ? <b className="num">{v}</b> : <span style={{ color: '#CBD5E1' }}>—</span>),
+      render: (v, r) => (v ? <b className="num">{v}</b>
+        : r.numero_jubilado ? <Tooltip title="Nº de jubilado"><span className="num" style={{ color: '#64748B' }}>J{r.numero_jubilado}</span></Tooltip>
+        : <span style={{ color: '#CBD5E1' }}>—</span>),
     },
     {
       title: 'Socio', dataIndex: 'nombres_completos', key: 'nombres_completos',
       sorter: (a, b) => a.nombres_completos.localeCompare(b.nombres_completos),
-      render: (v, r) => <div className="link-socio"><Person name={v} sub={`C.I. ${r.cedula}`} seed={r.id_socio} /></div>,
+      render: (v, r) => <div className="link-socio"><Person name={v} sub={`${r.cedula ? `C.I. ${r.cedula}` : 'Sin cédula'}`} seed={r.id_socio} /></div>,
     },
     {
       title: 'Categoría', dataIndex: 'nombre_categoria', key: 'nombre_categoria', responsive: ['md'],
-      render: (v, r) => (
-        <div>
-          <div style={{ fontWeight: 500 }}>{v}</div>
-          <div style={{ fontSize: 12, color: '#94A3B8' }}>{money(r.cuota_mensual)}/mes</div>
-        </div>
-      ),
+      render: (v, r) => (r.categoria_por_confirmar
+        ? <Tooltip title="Viene del padrón: confírmala en su ficha. Mientras tanto no se le generan cuotas."><span><Pill tone="warning" dot={false}>Por confirmar</Pill></span></Tooltip>
+        : (
+          <div>
+            <div style={{ fontWeight: 500 }}>{v}</div>
+            <div style={{ fontSize: 12, color: '#94A3B8' }}>{money(r.cuota_mensual)}/mes</div>
+          </div>
+        )),
     },
     {
       title: 'Celular', dataIndex: 'telefono', key: 'telefono', responsive: ['lg'],
@@ -173,7 +183,8 @@ export default function Socios() {
 
       <StatGrid>
         <StatCard label={filtroEstado === 'Todos' ? 'Socios registrados' : `Socios ${filtroEstado.toLowerCase()}s`} value={socios.length} icon={<TeamOutlined />} tone="primary" loading={cargando} />
-        <StatCard label="Activos" value={activos} icon={<CheckCircleOutlined />} tone="success" loading={cargando} hint="Se les generan cuotas cada mes" />
+        <StatCard label="Activos" value={activos} icon={<CheckCircleOutlined />} tone="success" loading={cargando}
+          hint={porConfirmar ? `${porConfirmar} con la categoría por confirmar (sin cuotas)` : 'Se les generan cuotas cada mes'} />
         <StatCard label="Usan la app" value={`${conApp} / ${socios.length}`} icon={<MobileOutlined />} tone="violet" loading={cargando}
           hint={socios.length ? `${Math.round((conApp / socios.length) * 100)}% reciben avisos en el celular` : undefined} />
       </StatGrid>
@@ -181,7 +192,7 @@ export default function Socios() {
       <div className="toolbar">
         <Input
           className="grow"
-          placeholder="Buscar por nombre, cédula, Nº de socio o de afiliación…"
+          placeholder="Buscar por nombre, cédula, Nº de socio (o J12 para jubilados) o afiliación…"
           prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
@@ -193,7 +204,7 @@ export default function Socios() {
           value={filtroCategoria}
           onChange={setFiltroCategoria}
           style={{ width: 230 }}
-          options={categorias.map((c) => ({ value: c.id_categoria, label: c.nombre_categoria }))}
+          options={[...(porConfirmar ? [{ value: 'confirmar', label: `⚠ Categoría por confirmar (${porConfirmar})` }] : []), ...categorias.map((c) => ({ value: c.id_categoria, label: c.nombre_categoria }))]}
         />
         <Segmented
           value={filtroEstado}

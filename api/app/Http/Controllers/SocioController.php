@@ -16,6 +16,7 @@ class SocioController extends Controller
         'numero_socio.integer'     => 'El Nº de socio debe ser un número entero',
         'numero_afiliacion.unique' => 'Ese Nº de afiliación ya está registrado en otro socio',
         'numero_afiliacion.regex'  => 'El Nº de afiliación solo puede tener números',
+        'numero_jubilado.unique'   => 'Ese Nº de jubilado ya pertenece a otra persona',
     ];
 
     /** Número que se sugiere al registrar un socio nuevo */
@@ -258,6 +259,12 @@ class SocioController extends Controller
 
         try {
             $hojas = \App\Support\LectorExcel::leer($archivo->getRealPath(), $extension);
+
+            // Padrón físico de la organización (N°, nombres, N° de encuesta/carpeta, sin cédula)
+            if (\App\Support\ImportadorPadron::esPadron($hojas)) {
+                return $this->importarPadron($request, $hojas, $archivo->getClientOriginalName());
+            }
+
             $categoriasHojas = array_filter(
                 array_map('intval', (array) json_decode((string) $request->input('categorias_hojas', '{}'), true)),
             );
@@ -306,12 +313,63 @@ class SocioController extends Controller
         ], $creados ? 201 : 200);
     }
 
+    private function importarPadron(Request $request, array $hojas, string $nombreArchivo)
+    {
+        $importador = new \App\Support\ImportadorPadron();
+        $revision = $importador->revisar($hojas);
+        if (!$request->boolean('confirmar')) {
+            return response()->json($revision);
+        }
+
+        ['creados' => $creados, 'completados' => $completados] = $importador->importar($revision);
+        $r = $revision['resumen'];
+        if ($creados || $completados) {
+            Auditoria::registrar('Socios', 'Padrón importado',
+                "Archivo \"{$nombreArchivo}\": {$creados} socios nuevos ({$r['jubilados']} jubilados, {$r['por_confirmar']} con categoría por confirmar)"
+                . ($completados ? " y se completaron los datos de {$completados} ya registrados" : ''),
+                null, $r);
+        }
+        $partes = array_filter([
+            $creados ? "se registraron {$creados} socios" : null,
+            $completados ? "se completaron los datos de {$completados}" : null,
+        ]);
+        return response()->json([
+            'mensaje'     => $partes ? ucfirst(implode(' y ', $partes)) : 'No había socios nuevos ni datos por completar',
+            'importados'  => $creados,
+            'completados' => $completados,
+            'resumen'     => $r,
+        ], $creados ? 201 : 200);
+    }
+
+    /** Confirma la categoría de un socio importado del padrón (desde ahí se le generan cuotas) */
+    public function confirmarCategoria(Request $request, $id)
+    {
+        $socio = Socio::with('categoria')->findOrFail($id);
+        $request->validate(['id_categoria' => 'required|exists:categoria_socios,id']);
+
+        DB::transaction(function () use ($socio, $request) {
+            // La categoría provisional nunca rigió: se corrige el registro abierto en vez de abrir uno nuevo
+            HistorialCategoria::where('id_socio', $socio->id)->whereNull('fecha_fin')
+                ->update(['id_categoria' => $request->id_categoria, 'motivo_cambio' => 'Categoría confirmada']);
+            $socio->update(['id_categoria_actual' => $request->id_categoria, 'categoria_por_confirmar' => false]);
+        });
+
+        $socio->load('categoria');
+        Auditoria::registrar('Socios', 'Categoría confirmada', "{$socio->nombres_completos}: {$socio->categoria->nombre_categoria}", $socio->id);
+        return response()->json([
+            'mensaje' => "Categoría confirmada: {$socio->categoria->nombre_categoria}. Desde ahora se le generan sus cuotas.",
+        ]);
+    }
+
     public function update(Request $request, $id)
     {
         $socio = Socio::findOrFail($id);
 
         $request->validate([
-            'cedula'            => 'sometimes|required|string|size:10|unique:socios,cedula,' . $socio->id,
+            'cedula'            => 'sometimes|nullable|string|size:10|unique:socios,cedula,' . $socio->id,
+            'numero_jubilado'   => 'nullable|integer|min:1|max:999999|unique:socios,numero_jubilado,' . $socio->id,
+            'numero_carpeta'    => 'nullable|string|max:20',
+            'observacion'       => 'nullable|string|max:255',
             'nombres_completos' => 'sometimes|required|string|max:150',
             'telefono'          => 'nullable|string|max:15',
             'direccion'         => 'nullable|string|max:250',
@@ -332,7 +390,7 @@ class SocioController extends Controller
         $campos = $request->only([
             'cedula', 'nombres_completos', 'telefono', 'direccion', 'correo_personal',
             'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'estado_actividad', 'numero_socio', 'numero_afiliacion',
-            'fecha_fallecimiento',
+            'fecha_fallecimiento', 'numero_jubilado', 'numero_carpeta', 'observacion',
         ]);
         // La fecha de fallecimiento solo tiene sentido con ese estado
         $estadoFinal = $campos['estado_actividad'] ?? $socio->estado_actividad;
@@ -380,7 +438,8 @@ class SocioController extends Controller
             $socio = Socio::with('categoria')->findOrFail($id);
             $anterior = $socio->categoria?->nombre_categoria;
             $socio->update([
-                'id_categoria_actual' => $request->id_categoria_nueva
+                'id_categoria_actual'     => $request->id_categoria_nueva,
+                'categoria_por_confirmar' => false,
             ]);
 
             DB::commit();

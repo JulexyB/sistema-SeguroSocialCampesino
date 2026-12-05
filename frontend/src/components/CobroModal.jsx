@@ -115,7 +115,7 @@ export default function CobroModal({ open, socio, cuotaInicial, onClose, onPagad
       onCancel={onClose}
       width={560}
       destroyOnHidden
-      title={resultado ? null : <ModalTitle icon={<DollarOutlined />} tone="success" title="Registrar pago" sub={socio && `${socio.nombres_completos} · C.I. ${socio.cedula}`} />}
+      title={resultado ? null : <ModalTitle icon={<DollarOutlined />} tone="success" title="Registrar pago" sub={socio && `${socio.nombres_completos} · ${socio.cedula ? `C.I. ${socio.cedula}` : 'Sin cédula'}`} />}
       footer={resultado ? null : [
         <Button key="c" onClick={onClose}>Cancelar</Button>,
         <Button key="ok" type="primary" icon={<CheckCircleFilled />} loading={guardando} disabled={!cantidadRubros || !aPagar} onClick={confirmar}>

@@ -61,6 +61,9 @@ export default function Cuotas() {
       if (data.sin_monto) {
         message.warning(`${data.sin_monto} socios no recibieron cuota porque su categoría no tiene monto. Defínelo en Configuración → Categorías.`, 8);
       }
+      if (data.por_confirmar) {
+        message.info(`${data.por_confirmar} socios no recibieron cuota porque su categoría está por confirmar. Confírmala en su ficha y vuelve a pulsar «Generar cuotas».`, 10);
+      }
       cargarCuotas();
     } catch (err) {
       message.error(err.response?.data?.mensaje || 'Error al generar cuotas');
@@ -98,7 +101,7 @@ export default function Cuotas() {
       key: 'nombres_completos',
       render: (v, r) => (
         <div className="link-socio" onClick={() => navigate(`/socios/${r.id_socio}`)}>
-          <Person name={v} sub={`C.I. ${r.cedula}`} seed={r.id_socio} />
+          <Person name={v} sub={`${r.cedula ? `C.I. ${r.cedula}` : 'Sin cédula'}`} seed={r.id_socio} />
         </div>
       ),
     },

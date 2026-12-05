@@ -51,7 +51,7 @@
 
   <table class="datos">
     <tr><td class="k">Nombres completos</td><td><b>{{ mb_strtoupper($socio->nombres_completos) }}</b></td></tr>
-    <tr><td class="k">Cédula de identidad</td><td>{{ $socio->cedula }}</td></tr>
+    <tr><td class="k">Cédula de identidad</td><td>{{ $socio->cedula ?: "No registrada" }}</td></tr>
     <tr><td class="k">Categoría</td><td>{{ $socio->categoria->nombre_categoria ?? '—' }}</td></tr>
     <tr><td class="k">Socio/a desde</td><td>{{ $socio->fecha_ingreso ? $fechaLarga($socio->fecha_ingreso) : '—' }}</td></tr>
     <tr><td class="k">Cuotas pagadas</td><td>{{ $pagadas }}</td></tr>

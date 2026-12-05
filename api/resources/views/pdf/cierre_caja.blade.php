@@ -85,7 +85,7 @@
         <tr>
           <td>{{ ++$n }}</td>
           <td style="white-space:nowrap">{{ $c->numero_comprobante }}</td>
-          <td>{{ $c->socio?->nombres_completos }}<br><span class="sub">C.I. {{ $c->socio?->cedula }}</span></td>
+          <td>{{ $c->socio?->nombres_completos }}<br><span class="sub">{{ $c->socio?->cedula ? "C.I. " . $c->socio->cedula : "Nº " . ($c->socio?->numero_socio ?? "—") }}</span></td>
           <td>{{ $periodos($c) }}</td>
           <td>{{ $nombreForma[$c->forma_pago] ?? $c->forma_pago }}</td>
           <td>{{ $c->created_at?->format('H:i') }}</td>

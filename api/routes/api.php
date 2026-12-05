@@ -43,6 +43,7 @@ Route::middleware('auth.jwt')->group(function () {
         Route::get('/socios/{id}/certificado',   [SocioController::class, 'certificado']);
         Route::put('/socios/{id}',               [SocioController::class, 'update']);
         Route::patch('/socios/{id}/categoria',   [SocioController::class, 'cambiarCategoria']);
+        Route::patch('/socios/{id}/confirmar-categoria', [SocioController::class, 'confirmarCategoria']);
     });
 
     // Cuotas y períodos

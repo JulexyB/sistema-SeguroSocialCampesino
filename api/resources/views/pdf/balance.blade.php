@@ -112,7 +112,7 @@
       @forelse ($d['detalle_ingresos'] as $i)
         <tr>
           <td>{{ $f($i->fecha_pago) }}</td>
-          <td>{{ $i->nombres_completos }}<br><span class="sub">C.I. {{ $i->cedula }}</span></td>
+          <td>{{ $i->nombres_completos }}<br><span class="sub">{{ $i->cedula ? "C.I. " . $i->cedula : "Sin cédula" }}</span></td>
           <td>{{ $i->descripcion_rubro }}</td>
           <td>{{ $nombreForma($i->forma_pago) }}</td>
           <td class="r verde">{{ $m($i->monto_cobrado) }}</td>

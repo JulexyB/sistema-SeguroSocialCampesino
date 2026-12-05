@@ -50,7 +50,8 @@ class CicloCuotas
 
     /**
      * Genera las cuotas del período para los socios activos.
-     * Omite a quienes ya la tienen y a las categorías sin monto definido ($0).
+     * Omite a quienes ya la tienen, a las categorías sin monto definido ($0)
+     * y a los socios con la categoría por confirmar (para no generar una deuda con el monto equivocado).
      */
     public static function generarCuotas(Periodo $periodo, bool $avisar = false, ?int $idUsuario = null): array
     {
@@ -59,8 +60,9 @@ class CicloCuotas
         $idUsuario = $idUsuario ?? self::usuarioSistema()?->id;
 
         $res = ['generadas' => 0, 'omitidas' => 0, 'sin_monto' => 0, 'avisos' => 0];
+        $res['por_confirmar'] = Socio::where('estado_actividad', 'Activo')->where('categoria_por_confirmar', true)->count();
 
-        $socios = Socio::with('categoria')->where('estado_actividad', 'Activo')->get();
+        $socios = Socio::with('categoria')->where('estado_actividad', 'Activo')->where('categoria_por_confirmar', false)->get();
         $yaTienen = CuotaMensual::where('id_periodo', $periodo->id)->pluck('id_socio')->flip();
 
         DB::transaction(function () use ($socios, $yaTienen, $periodo, $vence, $avisar, $idUsuario, &$res) {

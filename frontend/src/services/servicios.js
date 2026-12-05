@@ -14,6 +14,7 @@ export const getSiguienteNumeroSocio = () => api.get('/socios/siguiente-numero')
 export const actualizarSocio = (id, data) => api.put(`/socios/${id}`, data);
 export const getSociosPorCategoria = () => api.get('/socios/por-categoria');
 export const cambiarCategoria = (id, data) => api.patch(`/socios/${id}/categoria`, data);
+export const confirmarCategoria = (id, id_categoria) => api.patch(`/socios/${id}/confirmar-categoria`, { id_categoria });
 export const importarSocios = (formData) => api.post('/socios/importar', formData);
 export const descargarPlantillaSocios = () => api.get('/socios/plantilla', { responseType: 'blob' });
 

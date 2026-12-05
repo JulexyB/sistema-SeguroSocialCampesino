@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Card, Button, Tabs, Table, Modal, Form, Input, InputNumber, Select, DatePicker, Dropdown,
-  Empty, Result, Skeleton, Tooltip, Segmented, message,
+  Empty, Result, Skeleton, Tooltip, Segmented, Alert, message,
 } from 'antd';
 import {
   ArrowLeftOutlined, DollarOutlined, SendOutlined, WhatsAppOutlined, EditOutlined,
@@ -12,7 +12,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
-  getFichaSocio, actualizarSocio, cambiarCategoria, getSociosPorCategoria,
+  getFichaSocio, actualizarSocio, cambiarCategoria, getSociosPorCategoria, confirmarCategoria,
   enviarNotificacion, abrirRecibo, abrirCertificado,
 } from '../services/servicios.js';
 import Layout from '../components/Layout.jsx';
@@ -108,6 +108,10 @@ export default function SocioFicha() {
         ...resto,
         ...(numero_socio ? { numero_socio } : {}),
         numero_afiliacion: v.numero_afiliacion?.trim() || null,
+        cedula: v.cedula?.trim() || null,
+        numero_jubilado: v.numero_jubilado || null,
+        numero_carpeta: v.numero_carpeta?.trim() || null,
+        observacion: v.observacion?.trim() || null,
         fecha_nacimiento: v.fecha_nacimiento?.format('YYYY-MM-DD') || null,
         fecha_fallecimiento: v.estado_actividad === 'Fallecido' ? (v.fecha_fallecimiento?.format('YYYY-MM-DD') || null) : null,
         genero: v.genero || null,
@@ -137,6 +141,19 @@ export default function SocioFicha() {
       cargar();
     } catch (err) {
       message.error(err.response?.data?.mensaje || 'No se pudo cambiar la categoría');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function confirmar(idCategoria) {
+    setGuardando(true);
+    try {
+      const { data } = await confirmarCategoria(socio.id, idCategoria);
+      message.success(data.mensaje);
+      cargar();
+    } catch (err) {
+      message.error(err.response?.data?.mensaje || 'No se pudo confirmar la categoría');
     } finally {
       setGuardando(false);
     }
@@ -248,14 +265,19 @@ export default function SocioFicha() {
           <h1 className="ficha-nombre">{socio.nombres_completos}</h1>
           <div className="ficha-sub">
             {socio.numero_socio ? <b>Socio Nº {socio.numero_socio} · </b> : null}
-            C.I. {socio.cedula}{socio.numero_afiliacion ? ` · Afiliación ${socio.numero_afiliacion}` : ''} · Socio desde {formatFecha(socio.fecha_ingreso)}
+            {socio.numero_jubilado ? <b>Jubilado Nº {socio.numero_jubilado} · </b> : null}
+            {socio.cedula ? `C.I. ${socio.cedula}` : 'Sin cédula'}
+            {socio.numero_afiliacion ? ` · Afiliación ${socio.numero_afiliacion}` : ''}
+            {socio.fecha_ingreso ? ` · Socio desde ${formatFecha(socio.fecha_ingreso)}` : ''}
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
             <Pill estado={socio.estado_actividad} />
             {socio.estado_actividad === 'Fallecido' && socio.fecha_fallecimiento && (
               <Pill tone="neutral" dot={false}>Falleció el {formatFecha(socio.fecha_fallecimiento)}</Pill>
             )}
-            <Pill tone="violet" dot={false}>{socio.nombre_categoria} · {money(socio.cuota_mensual)}/mes</Pill>
+            {socio.categoria_por_confirmar
+              ? <Pill tone="warning" dot={false}>Categoría por confirmar</Pill>
+              : <Pill tone="violet" dot={false}>{socio.nombre_categoria} · {money(socio.cuota_mensual)}/mes</Pill>}
             {socio.tiene_cuenta
               ? <Pill tone="success" dot={false}><MobileOutlined /> Usa la app</Pill>
               : <Pill tone="neutral" dot={false}>Sin cuenta en la app</Pill>}
@@ -291,6 +313,11 @@ export default function SocioFicha() {
             <div className="info-grid">
               <InfoItem label="Nº de socio">{socio.numero_socio}</InfoItem>
               <InfoItem label="Nº de afiliación">{socio.numero_afiliacion}</InfoItem>
+              {(socio.numero_jubilado || socio.numero_carpeta) && <>
+                <InfoItem label="Nº de jubilado">{socio.numero_jubilado}</InfoItem>
+                <InfoItem label="Nº de carpeta">{socio.numero_carpeta}</InfoItem>
+              </>}
+              {socio.observacion && <InfoItem label="Observación del padrón">{socio.observacion}</InfoItem>}
               <InfoItem label="Cédula">{socio.cedula}</InfoItem>
               <InfoItem label="Teléfono">{socio.telefono}</InfoItem>
               <InfoItem label="Correo personal">{socio.correo_personal}</InfoItem>
@@ -298,8 +325,8 @@ export default function SocioFicha() {
               <InfoItem label="Género">{socio.genero}</InfoItem>
               <InfoItem label="Lugar de nacimiento">{socio.lugar_nacimiento}</InfoItem>
               <InfoItem label="Dirección">{socio.direccion}</InfoItem>
-              <InfoItem label="Fecha de ingreso">{formatFecha(socio.fecha_ingreso)}</InfoItem>
-              <InfoItem label="Categoría">{`${socio.nombre_categoria} · ${money(socio.cuota_mensual)}/mes`}</InfoItem>
+              <InfoItem label="Fecha de ingreso">{socio.fecha_ingreso && formatFecha(socio.fecha_ingreso)}</InfoItem>
+              <InfoItem label="Categoría">{socio.categoria_por_confirmar ? 'Por confirmar' : `${socio.nombre_categoria} · ${money(socio.cuota_mensual)}/mes`}</InfoItem>
             </div>
             <div className="ficha-detalle-pie">
               <span>{faltantes > 0 ? `Los datos con «—» no están registrados todavía.` : 'Todos los datos personales están completos.'}</span>
@@ -308,6 +335,25 @@ export default function SocioFicha() {
           </div>
         )}
       </div>
+
+      {socio.categoria_por_confirmar && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16, borderRadius: 12 }}
+          title="Falta confirmar la categoría de este socio"
+          description={<>
+            <div style={{ marginBottom: 10 }}>
+              Vino del padrón, que no distingue a los comuneros de los que además tienen el seguro.
+              Mientras no se confirme, <b>no se le generan cuotas</b>. Elige la que corresponde
+              (por ejemplo, según lo que paga: $2,00 o $5,75):
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {categorias.filter((c) => c.estado_activo !== false).map((c) => (
+                <Button key={c.id_categoria} loading={guardando} onClick={() => confirmar(c.id_categoria)}>
+                  {c.nombre_categoria} · {money(c.cuota_mensual)}
+                </Button>
+              ))}
+            </div>
+          </>} />
+      )}
 
       <StatGrid>
         <StatCard featured={resumen.deuda > 0} label="Deuda actual" value={money(resumen.deuda)} icon={<WalletOutlined />}
@@ -516,8 +562,17 @@ export default function SocioFicha() {
             <Form.Item name="numero_afiliacion" label="Nº de afiliación" rules={[{ pattern: /^\d{1,20}$/, message: 'Solo números' }]}>
               <Input maxLength={20} placeholder="1600682" />
             </Form.Item>
-            <Form.Item name="cedula" label="Cédula" rules={[{ required: true, len: 10, message: 'La cédula debe tener 10 dígitos' }]}>
-              <Input maxLength={10} />
+            <Form.Item name="cedula" label="Cédula" rules={[{ len: 10, message: 'La cédula debe tener 10 dígitos' }]}>
+              <Input maxLength={10} placeholder="Sin registrar" />
+            </Form.Item>
+            <Form.Item name="numero_jubilado" label="Nº de jubilado" extra="Numeración del padrón de jubilados">
+              <InputNumber min={1} max={999999} precision={0} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="numero_carpeta" label="Nº de carpeta" rules={[{ max: 20 }]}>
+              <Input maxLength={20} />
+            </Form.Item>
+            <Form.Item name="observacion" label="Observación del padrón" style={{ gridColumn: '1 / -1' }}>
+              <Input maxLength={255} />
             </Form.Item>
             <Form.Item name="telefono" label="Celular"><Input placeholder="0991234567" /></Form.Item>
             <Form.Item name="correo_personal" label="Correo" rules={[{ type: 'email', message: 'Correo no válido' }]}><Input /></Form.Item>

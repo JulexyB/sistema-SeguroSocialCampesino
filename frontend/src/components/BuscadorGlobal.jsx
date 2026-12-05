@@ -108,7 +108,7 @@ export default function BuscadorGlobal({ open, onClose }) {
                 {item.tipo === 'socio' && (
                   <>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <Person name={item.s.nombres_completos} sub={`${item.s.numero_socio ? `Nº ${item.s.numero_socio} · ` : ''}C.I. ${item.s.cedula} · ${item.s.nombre_categoria || ''}`} seed={item.s.id} />
+                      <Person name={item.s.nombres_completos} sub={`${item.s.numero_socio ? `Nº ${item.s.numero_socio} · ` : ''}${item.s.cedula ? `C.I. ${item.s.cedula}` : 'Sin cédula'} · ${item.s.nombre_categoria || ''}`} seed={item.s.id} />
                     </div>
                     <Pill estado={item.s.estado_actividad} />
                   </>

@@ -41,7 +41,7 @@ export default function Morosos() {
   const columnas = [
     {
       title: 'Socio', dataIndex: 'nombres_completos', key: 'nombres_completos',
-      render: (v, r) => <Person name={v} sub={`C.I. ${r.cedula}`} seed={r.id_socio} />,
+      render: (v, r) => <Person name={v} sub={`${r.cedula ? `C.I. ${r.cedula}` : 'Sin cédula'}`} seed={r.id_socio} />,
     },
     { title: 'Categoría', dataIndex: 'nombre_categoria', key: 'nombre_categoria', responsive: ['lg'] },
     {

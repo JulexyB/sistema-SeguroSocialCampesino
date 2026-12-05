@@ -131,6 +131,7 @@ class CuotaController extends Controller
             'generadas' => $generadas,
             'omitidas'  => $omitidas,
             'sin_monto' => $r['sin_monto'],
+            'por_confirmar' => $r['por_confirmar'],
         ]);
     }
 

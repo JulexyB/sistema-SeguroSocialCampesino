@@ -8,13 +8,15 @@ class Socio extends Model
 {
     protected $table = 'socios';
     protected $fillable = [
-        'id_categoria_actual', 'numero_socio', 'numero_afiliacion', 'cedula', 'nombres_completos',
+        'id_categoria_actual', 'categoria_por_confirmar', 'numero_socio', 'numero_afiliacion', 'numero_jubilado',
+        'numero_carpeta', 'observacion', 'cedula', 'nombres_completos',
         'telefono', 'direccion', 'correo_personal',
         'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'fecha_ingreso', 'estado_actividad', 'fecha_fallecimiento',
     ];
 
     protected $casts = [
         'fecha_fallecimiento' => 'date:Y-m-d',
+        'categoria_por_confirmar' => 'boolean',
         'fecha_nacimiento' => 'date:Y-m-d',
         'fecha_ingreso'    => 'date:Y-m-d',
     ];

@@ -70,7 +70,7 @@ export default function Comprobantes() {
       title: 'Socio', dataIndex: 'nombres_completos', key: 'socio',
       render: (v, r) => (
         <div className="link-socio" onClick={(e) => { e.stopPropagation(); navigate(`/socios/${r.id_socio}`); }}>
-          <Person name={v} sub={`C.I. ${r.cedula}`} seed={r.id_socio} />
+          <Person name={v} sub={`${r.cedula ? `C.I. ${r.cedula}` : 'Sin cédula'}`} seed={r.id_socio} />
         </div>
       ),
     },

@@ -30,49 +30,6 @@ class ImportarSociosTest extends TestCase
         return $this->excelHojas(['Socios' => $filas], $nombre);
     }
 
-    /** Varias hojas: ['NOMBRE DE HOJA' => filas]. Las filas vacías no se guardan, igual que en Excel. */
-    private function excelHojas(array $hojas, string $nombre = 'socios.xlsx'): UploadedFile
-    {
-        $textos = [];
-        $ruta = tempnam(sys_get_temp_dir(), 'xlsx');
-        $zip = new \ZipArchive();
-        $zip->open($ruta, \ZipArchive::OVERWRITE);
-
-        $sheets = $rels = '';
-        $n = 0;
-        foreach ($hojas as $nombreHoja => $filas) {
-            $n++;
-            $xmlFilas = '';
-            foreach ($filas as $i => $fila) {
-                if (!array_filter($fila, fn($v) => $v !== null && $v !== '')) continue;
-                $xmlFilas .= '<row r="' . ($i + 1) . '">';
-                foreach (array_values($fila) as $j => $valor) {
-                    if ($valor === null || $valor === '') continue;
-                    $ref = chr(65 + $j) . ($i + 1);
-                    if (is_int($valor) || is_float($valor)) {
-                        $xmlFilas .= "<c r=\"{$ref}\"><v>{$valor}</v></c>";
-                    } else {
-                        $textos[] = htmlspecialchars($valor, ENT_XML1);
-                        $xmlFilas .= "<c r=\"{$ref}\" t=\"s\"><v>" . (count($textos) - 1) . '</v></c>';
-                    }
-                }
-                $xmlFilas .= '</row>';
-            }
-            $zip->addFromString("xl/worksheets/hoja{$n}.xml", '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' . $xmlFilas . '</sheetData></worksheet>');
-            $sheets .= '<sheet name="' . htmlspecialchars($nombreHoja, ENT_XML1 | ENT_QUOTES) . "\" sheetId=\"{$n}\" r:id=\"rId{$n}\"/>";
-            $rels .= "<Relationship Id=\"rId{$n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/hoja{$n}.xml\"/>";
-        }
-
-        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
-        $zip->addFromString('xl/workbook.xml', '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' . $sheets . '</sheets></workbook>');
-        $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rels . '</Relationships>');
-        $zip->addFromString('xl/sharedStrings.xml', '<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . implode('', array_map(fn($t) => "<si><t>{$t}</t></si>", $textos)) . '</sst>');
-        $zip->close();
-
-        return new UploadedFile($ruta, $nombre, null, null, true);
-    }
-
     public function test_formato_de_la_organizacion_una_hoja_por_categoria(): void
     {
         // Igual que el Excel que envió la organización: título copiado en todas las hojas, fila vacía,

@@ -23,6 +23,81 @@ const NOMBRE_CAMPO = {
   fecha_ingreso: 'Fecha de ingreso',
 };
 
+/** Revisión del padrón físico (Cuadro de control de aportes): activos + jubilados, sin cédula */
+function RevisionPadron({ revision, filtro, setFiltro, cargando }) {
+  const r = revision.resumen;
+  const filas = revision.filas.filter((f) =>
+    filtro === 'todos' || f.estado === filtro || (filtro === 'avisos' && f.avisos.length)
+    || (filtro === 'jubilados' && f.datos.numero_jubilado != null));
+  const tonoEstado = { Activo: 'success', Fallecido: 'neutral', Retirado: 'danger', Inactivo: 'warning' };
+
+  const columnas = [
+    { title: 'Nº', width: 70, render: (_, f) => <b className="num">{f.datos.numero_socio ?? '—'}</b> },
+    { title: 'Nº jub.', width: 76, responsive: ['md'], render: (_, f) => <span className="num">{f.datos.numero_jubilado ?? ''}</span> },
+    {
+      title: 'Apellidos y nombres',
+      render: (_, f) => (
+        <div>
+          <div>{f.datos.nombres_completos}</div>
+          {f.registrado_como && <div style={{ fontSize: 12, color: colors.textMuted }}>En el sistema: {f.registrado_como}</div>}
+        </div>
+      ),
+    },
+    { title: 'Encuesta', width: 100, responsive: ['lg'], render: (_, f) => <span className="num">{f.datos.numero_afiliacion ?? ''}</span> },
+    {
+      title: 'Categoría', width: 170, responsive: ['md'],
+      render: (_, f) => (f.estado === 'existente' ? <span style={{ color: colors.textMuted }}>La que ya tiene</span>
+        : f.datos.categoria_por_confirmar ? <Pill tone="warning" dot={false}>Por confirmar</Pill> : f.datos.categoria),
+    },
+    { title: 'Estado', width: 100, render: (_, f) => <Pill tone={tonoEstado[f.estado_actividad]}>{f.estado_actividad}</Pill> },
+    { title: 'Observación', width: 150, responsive: ['lg'], render: (_, f) => <span style={{ fontSize: 12.5 }}>{f.datos.observacion}</span> },
+    {
+      title: '', width: 260,
+      render: (_, f) => (
+        <div style={{ display: 'grid', gap: 2, fontSize: 12.5 }}>
+          <Pill tone={ESTADOS[f.estado].tone}>{f.estado === 'existente' && f.completar.length ? 'Se completan sus números' : ESTADOS[f.estado].texto}</Pill>
+          {f.avisos.map((a) => <span key={a} style={{ color: f.estado === 'error' ? colors.danger : colors.warning }}>{a}</span>)}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <Alert type="info" showIcon style={{ marginBottom: 14 }}
+        title="Se reconoció el padrón de la organización (Cuadro de control de aportes)"
+        description={<>
+          Se importa <b>tal cual</b>: el N° de cada hoja es el número del socio, y quien aparece en las dos hojas queda como
+          una sola persona con los dos números. Como el padrón no trae cédula ni distingue Comuneros de Comuneros y Seguridad Social,
+          esos socios quedan con la <b>categoría por confirmar</b> y no se les generan cuotas hasta confirmarla en su ficha.
+          La observación (E, J.P., A…) se guarda tal cual.
+        </>} />
+      <StatGrid min={170}>
+        <StatCard label="Socios nuevos" value={r.nuevos} icon={<CheckCircleOutlined />} tone="success"
+          hint={`${r.jubilados} jubilados · ${r.por_confirmar} por confirmar`} />
+        <StatCard label="Ya registrados" value={r.existentes} icon={<UserSwitchOutlined />} tone="neutral"
+          hint={r.por_completar ? `Se completan los números de ${r.por_completar}` : 'Sin cambios'} />
+        <StatCard label="En las dos hojas" value={r.unidos} icon={<TeamOutlined />} tone="primary" hint="Pasaron a jubilados: una sola persona" />
+        <StatCard label="Fallecidos / retirados" value={`${r.fallecidos} / ${r.retirados}`} icon={<ExclamationCircleOutlined />} tone="neutral"
+          hint="Según la observación del padrón" />
+      </StatGrid>
+      <div style={{ color: colors.textMuted, fontSize: 13, margin: '10px 0' }}>
+        Hojas: {revision.hojas.map((h) => `${h.nombre} (${h.socios} ${h.tipo === 'jubilados' ? 'jubilados' : 'socios'})`).join(' · ')}
+      </div>
+      <Segmented value={filtro} onChange={setFiltro} style={{ marginBottom: 12 }} options={[
+        { value: 'todos', label: `Todos (${r.personas})` },
+        { value: 'avisos', label: `Para revisar (${r.con_avisos})` },
+        { value: 'existente', label: `Ya registrados (${r.existentes})` },
+        { value: 'jubilados', label: 'Jubilados' },
+        ...(r.errores ? [{ value: 'error', label: `No se importan (${r.errores})` }] : []),
+      ]} />
+      <Table size="small" rowKey={(f) => f.ubicacion} columns={columnas} dataSource={filas} loading={cargando}
+        pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+        scroll={{ x: 900 }} locale={{ emptyText: 'No hay socios en este grupo' }} />
+    </>
+  );
+}
+
 /** Importación masiva de socios desde Excel: elegir archivo → revisar → importar */
 export default function ImportarSociosModal({ open, onClose, onImportados, categorias = [] }) {
   const [paso, setPaso] = useState(0);
@@ -79,7 +154,7 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
     try {
       const { data } = await importarSocios(datosFormulario(false, porHoja));
       setRevision(data);
-      if (paso === 0) setFiltro(data.resumen.errores ? 'error' : 'todos');
+      if (paso === 0) setFiltro(data.formato === 'padron' ? (data.resumen.con_avisos ? 'avisos' : 'todos') : (data.resumen.errores ? 'error' : 'todos'));
       setPaso(1);
     } catch (err) {
       const e = err.response?.data;
@@ -111,7 +186,8 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
   }
 
   const r = revision?.resumen;
-  const aCompletar = completar ? (r?.por_completar || 0) : 0;
+  const esPadron = revision?.formato === 'padron';
+  const aCompletar = (completar || esPadron) ? (r?.por_completar || 0) : 0;
   const hojas = revision?.hojas || [];
   const variasHojas = hojas.length > 1 || (hojas.length === 1 && hojas[0].nombre && hojas[0].origen !== 'defecto');
   const opcionesCategoria = categorias.filter((c) => c.estado_activo !== false).map((c) => ({
@@ -174,7 +250,8 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
               Se leen <b>todas las hojas</b>: si tienes una hoja por categoría (por ejemplo «SOLO COMUNEROS», «JUBILADOS SSC»),
               cada socio toma la categoría de su hoja. Se necesitan al menos las columnas <b>Cédula</b> y <b>Nombres</b>;
               también se reconocen Teléfono, Correo, Dirección y las fechas de nacimiento e ingreso, en cualquier orden.
-              Antes de guardar podrás revisar fila por fila.
+              Antes de guardar podrás revisar fila por fila. También se reconoce el <b>padrón de la organización</b>
+              («Cuadro de control de aportes»: N°, apellidos y nombres, N° de encuesta o de carpeta).
               <div style={{ marginTop: 8 }}>
                 <Button size="small" icon={<DownloadOutlined />} onClick={plantilla}>Descargar plantilla</Button>
               </div>
@@ -212,7 +289,11 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
         </>
       )}
 
-      {paso === 1 && r && (
+      {paso === 1 && r && esPadron && (
+        <RevisionPadron revision={revision} filtro={filtro} setFiltro={setFiltro} cargando={cargando} />
+      )}
+
+      {paso === 1 && r && !esPadron && (
         <>
           <StatGrid min={180}>
             <StatCard label="Se importarán" value={r.nuevos} icon={<CheckCircleOutlined />} tone="success"
@@ -322,7 +403,10 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
             completados ? `${importados ? 'se completaron' : 'Se completaron'} los datos de ${completados} ${completados === 1 ? 'socio' : 'socios'}` : null,
           ].filter(Boolean).join(' y ') || 'No había cambios que guardar'}
           subTitle={<>
-            {importados > 0 && <>Los nuevos quedaron como <b>activos</b>: desde el próximo ciclo se les generan cuotas automáticamente. </>}
+            {importados > 0 && esPadron && <>
+              Los socios con <b>categoría por confirmar</b> aparecen marcados en la lista de Socios: confirma su categoría en su ficha
+              (por ejemplo cuando vengan a pagar) y desde ahí se les generan sus cuotas. </>}
+            {importados > 0 && !esPadron && <>Los nuevos quedaron como <b>activos</b>: desde el próximo ciclo se les generan cuotas automáticamente. </>}
             {completados > 0 && 'Los datos que ya tenían no se modificaron. '}
             {r?.errores ? `Las ${r.errores} filas con errores no se importaron.` : ''}
           </>} />

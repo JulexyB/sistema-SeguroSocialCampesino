@@ -222,7 +222,7 @@ export default function ReunionDetalle() {
           return (
             <div key={s.id_socio} className="asis-fila">
               <div style={{ flex: 1, minWidth: 220 }}>
-                <Person name={s.nombres_completos} sub={`C.I. ${s.cedula}`} seed={s.id_socio} />
+                <Person name={s.nombres_completos} sub={`${s.cedula ? `C.I. ${s.cedula}` : 'Sin cédula'}`} seed={s.id_socio} />
               </div>
               {abierta ? (
                 <>

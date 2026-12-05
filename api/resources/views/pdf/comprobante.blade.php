@@ -103,8 +103,8 @@
         @endif
       </td>
       <td class="numero">
-        <div class="n">{{ $socio->numero_socio ?? '—' }}</div>
-        <div class="l">Nº DE SOCIO</div>
+        <div class="n">{{ ($jubilado ? $socio->numero_jubilado : null) ?? $socio->numero_socio ?? '—' }}</div>
+        <div class="l">{{ $jubilado && $socio->numero_jubilado ? 'Nº DE JUBILADO' : 'Nº DE SOCIO' }}</div>
       </td>
     </tr>
   </table>
@@ -131,7 +131,7 @@
     <tr>
       <td class="ref">
         Recibo {{ $comp->numero_comprobante }} · {{ $comp->forma_pago === 'Deposito' ? 'Depósito' : $comp->forma_pago }}<br>
-        C.I. {{ $socio->cedula }} · {{ $socio->categoria->nombre_categoria ?? '' }}
+        {{ $socio->cedula ? "C.I. " . $socio->cedula . " · " : "" }}{{ $socio->categoria->nombre_categoria ?? "" }}
       </td>
       <td class="firma azul">TESORERO</td>
     </tr>

@@ -167,7 +167,7 @@ export default function SaldosAnteriores() {
   const columnas = [
     {
       title: 'Socio', dataIndex: 'nombres_completos',
-      render: (v, s) => <Person name={v} sub={`C.I. ${s.cedula} · ${s.nombre_categoria || ''}`} seed={s.id_socio} />,
+      render: (v, s) => <Person name={v} sub={`${s.cedula ? `C.I. ${s.cedula}` : 'Sin cédula'} · ${s.nombre_categoria || ''}`} seed={s.id_socio} />,
     },
     {
       title: 'Debía según el cuaderno', width: 210,

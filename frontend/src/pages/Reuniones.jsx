@@ -17,7 +17,7 @@ const TONO_ESTADO = { Programada: 'primary', Realizada: 'success', Cancelada: 'n
 
 export default function Reuniones() {
   const navigate = useNavigate();
-  const [datos, setDatos] = useState({ reuniones: [], socios_activos: 0, multa_config: 0 });
+  const [datos, setDatos] = useState({ reuniones: [], socios_activos: 0, multas_categoria: [] });
   const [cargando, setCargando] = useState(true);
   const [modal, setModal] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -56,6 +56,8 @@ export default function Reuniones() {
     ? Math.round(realizadas.reduce((a, x) => a + (x.presentes / Math.max(1, x.presentes + x.ausentes + x.justificados)), 0) / realizadas.length * 100)
     : null;
   const multasTotal = r.reduce((a, x) => a + Number(x.multas || 0), 0);
+  const multasCat = datos.multas_categoria || [];
+  const textoMultas = multasCat.map((c) => `${money(c.multa)} (${c.nombre_categoria})`).join(' · ');
 
   const columnas = [
     {
@@ -79,7 +81,7 @@ export default function Reuniones() {
     {
       title: 'Multas', key: 'm', align: 'right', responsive: ['lg'],
       render: (_, x) => (x.estado === 'Realizada'
-        ? (x.multas ? <span>{x.multas} × {money(x.monto_multa)}</span> : <span style={{ color: '#94A3B8' }}>Ninguna</span>)
+        ? (x.multas ? <span>{x.multas} · {money(x.multas_total)}</span> : <span style={{ color: '#94A3B8' }}>Ninguna</span>)
         : <span style={{ color: '#CBD5E1' }}>—</span>),
     },
     { title: '', key: 'ir', align: 'right', width: 50, render: () => <RightOutlined style={{ color: '#94A3B8' }} /> },
@@ -98,11 +100,11 @@ export default function Reuniones() {
         }}>Nueva reunión</Button>}
       />
 
-      {!cargando && !Number(datos.multa_config) && (
+      {!cargando && !multasCat.length && (
         <Alert
           type="warning" showIcon style={{ marginBottom: 16, borderRadius: 12 }}
-          title="El valor de la multa por inasistencia aún no está definido"
-          description="La Directiva puede definirlo en Configuración → Automatización y multas. También se puede indicar al cerrar cada reunión."
+          title="Ninguna categoría tiene multa por inasistencia"
+          description="La Directiva puede definirla en Configuración → Categorías, editando la categoría que corresponda."
         />
       )}
 
@@ -112,7 +114,7 @@ export default function Reuniones() {
         <StatCard label="Asistencia promedio" value={asistenciaProm === null ? '—' : `${asistenciaProm}%`} icon={<CheckCircleOutlined />}
           tone="success" loading={cargando} hint={`${realizadas.length} reuniones realizadas`} />
         <StatCard label="Multas aplicadas" value={multasTotal} icon={<WarningOutlined />} tone="danger" loading={cargando}
-          hint={`Valor actual: ${money(datos.multa_config)}`} />
+          hint={multasCat.length ? `Multa: ${textoMultas}` : 'Sin multa definida'} />
         <StatCard label="Socios activos" value={datos.socios_activos} icon={<TeamOutlined />} tone="primary" loading={cargando} hint="Deben asistir" />
       </StatGrid>
 
@@ -161,11 +163,11 @@ export default function Reuniones() {
             <Input.TextArea rows={3} maxLength={2000} placeholder="Temas a tratar, qué llevar, etc." />
           </Form.Item>
           <Form.Item name="convocar" valuePropName="checked" label="Convocar a todos los socios activos"
-            extra="Les llega un aviso al celular con la fecha, el lugar y el valor de la multa por inasistencia.">
+            extra="Les llega un aviso al celular con la fecha, el lugar y, a quienes corresponda, el valor de la multa por inasistencia.">
             <Switch />
           </Form.Item>
-          {Number(datos.multa_config) > 0 && (
-            <div style={{ fontSize: 12.5, color: '#64748B' }}><DollarOutlined /> Multa por inasistencia: <b>{money(datos.multa_config)}</b></div>
+          {multasCat.length > 0 && (
+            <div style={{ fontSize: 12.5, color: '#64748B' }}><DollarOutlined /> Multa por inasistencia: <b>{textoMultas}</b></div>
           )}
         </Form>
       </Modal>

@@ -30,7 +30,7 @@ api/storage/app/respaldos/
 # Proyecto antiguo (backend en Node + MySQL), reemplazado por api/ (Laravel).
 # Se conserva en el disco como referencia, pero no forma parte del sistema.
 backend/
-database/
+/database/
 
 # Restos de instalaciones sueltas en la raíz
 /package.json

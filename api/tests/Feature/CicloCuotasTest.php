@@ -25,11 +25,18 @@ class CicloCuotasTest extends TestCase
         parent::tearDown();
     }
 
+    /** Categoría creada por la Directiva sin monto todavía */
+    private function categoriaSinMonto(): string
+    {
+        \App\Models\CategoriaSocio::firstOrCreate(['nombre_categoria' => 'Categoría nueva'], ['cuota_mensual' => 0]);
+        return 'Categoría nueva';
+    }
+
     public function test_el_primer_dia_del_mes_crea_el_periodo_y_las_cuotas_una_sola_vez(): void
     {
         Carbon::setTestNow('2026-03-01 08:00');
         $comunero = $this->crearSocio();                                    // $2.00
-        $jubilado = $this->crearSocio('Jubilado - Comuneros');              // $0 (monto sin definir)
+        $jubilado = $this->crearSocio($this->categoriaSinMonto());          // $0 (monto sin definir)
         $inactivo = $this->crearSocio('Comuneros', ['estado_actividad' => 'Inactivo']);
 
         CicloCuotas::ejecutar();
@@ -127,7 +134,7 @@ class CicloCuotasTest extends TestCase
     public function test_el_boton_generar_cuotas_avisa_los_socios_sin_monto(): void
     {
         $this->crearSocio();
-        $this->crearSocio('Jubilado - Con Cargas Familiares'); // $0
+        $this->crearSocio($this->categoriaSinMonto()); // $0
         [$periodo] = CicloCuotas::asegurarPeriodo(6, 2026);
 
         $this->como($this->secretaria())->postJson("/api/cuotas/{$periodo->id}/generar")

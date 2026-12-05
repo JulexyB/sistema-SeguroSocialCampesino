@@ -105,7 +105,7 @@ class ImportarSociosTest extends TestCase
         $this->assertSame('Comuneros', $hojas['SOLO COMUNEROS']['categoria']);
         $this->assertSame('Comuneros y Seguridad Social', $hojas['SSC Y COMUNEROS']['categoria']);
         $this->assertSame('Jubilado - Seguro Social Campesino', $hojas['JUBILADOS SSC']['categoria']);
-        $this->assertSame('Jubilado - Comuneros', $hojas['SEGURO Y COMUNA JUVILADOS']['categoria']); // así la llama la organización
+        $this->assertSame('Jubilado - Seguro Social Campesino', $hojas['SEGURO Y COMUNA JUVILADOS']['categoria']); // todos los jubilados van a la única categoría de jubilados
 
         $filas = collect($r->json('filas'));
         $this->assertSame(['1971-07-26', '1971-06-18', '1978-09-27', '1948-12-01', '1949-07-05'], $filas->pluck('datos.fecha_nacimiento')->all());
@@ -113,14 +113,14 @@ class ImportarSociosTest extends TestCase
         $this->assertSame(['fecha_nacimiento', 'genero', 'lugar_nacimiento', 'telefono', 'correo_personal'], array_values(array_diff(array_keys($r->json('columnas.detectadas')), ['cedula', 'nombres_completos'])));
 
         // La categoría de una hoja también se puede elegir a mano: aquí se cambia y se vuelve a la sugerida
+        $comuneros = CategoriaSocio::where('nombre_categoria', 'Comuneros')->value('id');
+        $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $comuneros])])
+            ->assertOk()->assertJsonPath('hojas.3.origen', 'elegida')->assertJsonPath('hojas.3.categoria', 'Comuneros');
         $jubSsc = CategoriaSocio::where('nombre_categoria', 'Jubilado - Seguro Social Campesino')->value('id');
-        $this->enviar($archivo(), ['categorias_hojas' => json_encode(['SEGURO Y COMUNA JUVILADOS' => $jubSsc])])
-            ->assertOk()->assertJsonPath('hojas.3.origen', 'elegida')->assertJsonPath('hojas.3.categoria', 'Jubilado - Seguro Social Campesino');
-        $jubCom = CategoriaSocio::where('nombre_categoria', 'Jubilado - Comuneros')->value('id');
         $this->enviar($archivo(), ['confirmar' => 1])->assertCreated()->assertJsonPath('importados', 5);
 
         $felix = Socio::where('cedula', self::cedula('130991905'))->first();
-        $this->assertSame($jubCom, $felix->id_categoria_actual);
+        $this->assertSame($jubSsc, $felix->id_categoria_actual);
         $this->assertSame('Masculino', $felix->genero);
         $this->assertSame('Portoviejo', $felix->lugar_nacimiento); // venía "portoviejo"
         $this->assertSame(1, Socio::whereHas('categoria', fn($q) => $q->where('nombre_categoria', 'Comuneros y Seguridad Social'))->count());
@@ -152,11 +152,11 @@ class ImportarSociosTest extends TestCase
             [],
             ['N°', 'Cédula', 'Apellidos y nombres', 'Categoría', 'Celular', 'Fecha de ingreso', 'Fecha de nacimiento'],
             [1, (int) $c1, 'ZAMBRANO PÉREZ MARÍA', 'comunero', '991234567', 45306, '15/08/1970'], // 45306 = 15/01/2024 en Excel
-            [2, $c2, 'Vera Loor  José', 'Seguridad Social Campesina', '0987654321 / 052345678', '', ''],
+            [2, $c2, 'Vera Loor  José', 'Comuneros y Seguridad Social', '0987654321 / 052345678', '', ''],
             [3, (int) ltrim($c3, '0'), 'Mendoza Ana', 'JUBILADO - SEGURO SOCIAL CAMPESINO', '', '01-03-2019', '31/02/1960'],
             [4, '1234567890', 'Cédula Mala', 'Comuneros', '', '', ''],
             [5, $c2, 'Repetido', 'Comuneros', '', '', ''],
-            [6, self::cedula('130000001'), 'Sin Categoría Válida', 'Jubilado', '', '', ''],
+            [6, self::cedula('130000001'), 'Sin Categoría Válida', 'Seguro campesino', '', '', ''],
             [],
         ]);
 
@@ -252,7 +252,7 @@ class ImportarSociosTest extends TestCase
             $zip->addFromString($parte, $hoja);
         };
         $llenar('xl/worksheets/sheet2.xml', self::cedula('130123456'), 'Pin Ana');
-        $llenar('xl/worksheets/sheet5.xml', self::cedula('130234567'), 'Loor Pedro');
+        $llenar('xl/worksheets/sheet4.xml', self::cedula('130234567'), 'Loor Pedro');
         $zip->close();
 
         $r = $this->enviar(new UploadedFile($ruta, 'plantilla-socios.xlsx', null, null, true))

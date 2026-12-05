@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Card, Button, Segmented, Input, InputNumber, Modal, Alert, Empty, Skeleton, Result, Tooltip, Popconfirm, message,
+  Card, Button, Segmented, Input, Modal, Alert, Empty, Skeleton, Result, Tooltip, Popconfirm, message,
 } from 'antd';
 import {
   ArrowLeftOutlined, SaveOutlined, CheckSquareOutlined, LockOutlined, StopOutlined, SearchOutlined,
@@ -31,7 +31,7 @@ export default function ReunionDetalle() {
   const [cambios, setCambios] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const [cierre, setCierre] = useState(null);  // { monto }
+  const [cierre, setCierre] = useState(false);
   const [anulando, setAnulando] = useState(null);
   const [motivo, setMotivo] = useState('');
   const [cobro, setCobro] = useState(null);
@@ -98,9 +98,9 @@ export default function ReunionDetalle() {
     setGuardando(true);
     try {
       if (cambios) await guardar();
-      const { data } = await cerrarReunion(id, cierre.monto || 0);
+      const { data } = await cerrarReunion(id);
       message.success(data.mensaje);
-      setCierre(null);
+      setCierre(false);
       cargar();
     } catch (err) {
       message.error(err.response?.data?.mensaje || 'No se pudo cerrar la reunión');
@@ -133,6 +133,21 @@ export default function ReunionDetalle() {
   }
 
   const ausentesAlCerrar = conteo.Ausente + conteo.sin;
+  // Multas que se generarían al cerrar: ausentes (o sin registro) cuya categoría tiene multa
+  const multasPrevistas = {};
+  datos.socios.forEach((s) => {
+    const e = marcas[s.id_socio]?.estado;
+    if ((!e || e === 'Ausente') && Number(s.multa_categoria) > 0) {
+      const k = s.nombre_categoria;
+      multasPrevistas[k] = multasPrevistas[k] || { cantidad: 0, monto: Number(s.multa_categoria) };
+      multasPrevistas[k].cantidad++;
+    }
+  });
+  const previstas = Object.entries(multasPrevistas);
+  const cantidadMultas = previstas.reduce((a, [, v]) => a + v.cantidad, 0);
+  const totalMultas = previstas.reduce((a, [, v]) => a + v.cantidad * v.monto, 0);
+  const multasAplicadas = datos.socios.filter((s) => s.multa && s.multa.estado_cobro !== 'Anulado');
+  const totalAplicado = multasAplicadas.reduce((a, s) => a + Number(s.multa.monto), 0);
 
   return (
     <Layout>
@@ -150,7 +165,11 @@ export default function ReunionDetalle() {
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
             <Pill tone={reunion.estado === 'Realizada' ? 'success' : reunion.estado === 'Cancelada' ? 'neutral' : 'primary'}>{reunion.estado}</Pill>
-            {reunion.estado === 'Realizada' && <Pill tone="neutral" dot={false}><DollarOutlined /> Multa aplicada: {money(reunion.monto_multa)}</Pill>}
+            {reunion.estado === 'Realizada' && (
+              <Pill tone="neutral" dot={false}>
+                <DollarOutlined /> {multasAplicadas.length ? `${multasAplicadas.length} multas · ${money(totalAplicado)}` : 'Sin multas'}
+              </Pill>
+            )}
           </div>
           {reunion.descripcion && <div style={{ marginTop: 10, color: '#475569', whiteSpace: 'pre-line' }}>{reunion.descripcion}</div>}
         </div>
@@ -161,7 +180,7 @@ export default function ReunionDetalle() {
             </Button>
             <Tooltip title={futura ? 'Se podrá cerrar el día de la reunión' : 'Termina la reunión y aplica las multas a los ausentes'}>
               <Button size="large" danger icon={<LockOutlined />} disabled={futura}
-                onClick={() => setCierre({ monto: Number(datos.multa_config || 0) })}>
+                onClick={() => setCierre(true)}>
                 Cerrar reunión
               </Button>
             </Tooltip>
@@ -254,10 +273,10 @@ export default function ReunionDetalle() {
       {/* Cerrar reunión */}
       <Modal
         title={<ModalTitle icon={<LockOutlined />} tone="danger" title="Cerrar reunión y aplicar multas" sub={reunion.titulo} />}
-        open={!!cierre}
-        onCancel={() => setCierre(null)}
+        open={cierre}
+        onCancel={() => setCierre(false)}
         onOk={confirmarCierre}
-        okText={cierre?.monto > 0 && ausentesAlCerrar ? `Cerrar y aplicar ${ausentesAlCerrar} multas` : 'Cerrar reunión'}
+        okText={cantidadMultas ? `Cerrar y aplicar ${cantidadMultas} multas` : 'Cerrar reunión'}
         okButtonProps={{ danger: true }}
         cancelText="Volver"
         confirmLoading={guardando}
@@ -267,14 +286,19 @@ export default function ReunionDetalle() {
           <div className="midia-dato"><span>Justificados (sin multa)</span><b>{conteo.Justificado}</b></div>
           <div className="midia-dato"><span>Ausentes{conteo.sin ? ` (incluye ${conteo.sin} sin registrar)` : ''}</span><b style={{ color: '#B91C1C' }}>{ausentesAlCerrar}</b></div>
         </div>
-        <div style={{ fontWeight: 600, marginBottom: 6 }}>Valor de la multa por inasistencia</div>
-        <InputNumber min={0} max={999} step={0.5} precision={2} prefix="$" style={{ width: '100%' }} size="large"
-          value={cierre?.monto} onChange={(v) => setCierre({ monto: v || 0 })} />
+        <div style={{ fontWeight: 600, marginBottom: 6 }}>Multas según la categoría de cada ausente</div>
+        {previstas.length > 0 && (
+          <div style={{ display: 'grid', gap: 6, marginBottom: 4 }}>
+            {previstas.map(([cat, v]) => (
+              <div key={cat} className="midia-dato"><span>{cat}: {v.cantidad} × {money(v.monto)}</span><b>{money(v.cantidad * v.monto)}</b></div>
+            ))}
+          </div>
+        )}
         <Alert
-          type={cierre?.monto > 0 ? 'warning' : 'info'} showIcon style={{ marginTop: 12, borderRadius: 10 }}
-          title={cierre?.monto > 0
-            ? `Se generarán ${ausentesAlCerrar} multas de ${money(cierre?.monto)} (total ${money((cierre?.monto || 0) * ausentesAlCerrar)})`
-            : 'Con valor $0.00 la reunión se cierra sin multas'}
+          type={cantidadMultas ? 'warning' : 'info'} showIcon style={{ marginTop: 12, borderRadius: 10 }}
+          title={cantidadMultas
+            ? `Se generarán ${cantidadMultas} multas (total ${money(totalMultas)})`
+            : 'Ningún ausente pertenece a una categoría con multa: la reunión se cierra sin multas'}
           description="Cada socio multado recibirá un aviso en el celular. Después de cerrar, la asistencia ya no se puede modificar; una multa se puede anular si el socio justifica su falta."
         />
       </Modal>

@@ -269,9 +269,6 @@ class ImportadorSocios
 
         // Por conceptos: comunero, seguro campesino, jubilado, cargas familiares
         if ($buscados = self::conceptos($texto)) {
-            // La organización llama "SEGURO Y COMUNA JUBILADOS" a sus jubilados comuneros
-            if ($buscados === ['jubilado', 'comunero', 'seguro']) $buscados = ['jubilado', 'comunero'];
-
             $iguales = collect($this->categorias)->filter(fn($c) => self::conceptos($c->nombre_categoria) === $buscados);
             if ($iguales->count() === 1) return [$iguales->first(), null];
 
@@ -279,6 +276,12 @@ class ImportadorSocios
             if ($contienen->count() === 1) return [$contienen->first(), null];
             if ($contienen->count() > 1) {
                 return [null, "Categoría \"{$texto}\" ambigua: puede ser " . $contienen->pluck('nombre_categoria')->implode(' o ')];
+            }
+
+            // Todo jubilado va a la única categoría de jubilados (p. ej. "SEGURO Y COMUNA JUVILADOS")
+            if (in_array('jubilado', $buscados, true)) {
+                $jubilados = collect($this->categorias)->filter(fn($c) => in_array('jubilado', self::conceptos($c->nombre_categoria), true));
+                if ($jubilados->count() === 1) return [$jubilados->first(), null];
             }
         }
 

@@ -124,8 +124,6 @@ function Automatizacion() {
   const [form] = Form.useForm();
   const [cfg, setCfg] = useState(null);
   const [guardando, setGuardando] = useState(false);
-  const multa = Form.useWatch('multa_inasistencia', form);
-
   useEffect(() => {
     getConfiguracion().then(({ data }) => {
       setCfg(data);
@@ -133,7 +131,6 @@ function Automatizacion() {
         auto_generar_cuotas: data.auto_generar_cuotas !== '0',
         auto_recordatorio_dias: Number(data.auto_recordatorio_dias ?? 3),
         auto_marcar_mora: data.auto_marcar_mora !== '0',
-        multa_inasistencia: Number(data.multa_inasistencia || 0),
       });
     });
   }, [form]);
@@ -145,7 +142,6 @@ function Automatizacion() {
         auto_generar_cuotas: v.auto_generar_cuotas ? '1' : '0',
         auto_recordatorio_dias: v.auto_recordatorio_dias ?? 0,
         auto_marcar_mora: v.auto_marcar_mora ? '1' : '0',
-        multa_inasistencia: v.multa_inasistencia ?? 0,
       });
       message.success('Ajustes guardados');
     } catch (err) {
@@ -174,14 +170,9 @@ function Automatizacion() {
       </div>
 
       <h3 className="cfg-titulo"><TeamOutlined /> Multas por inasistencia a reuniones</h3>
-      <Fila titulo="Valor de la multa" texto="Se aplica a quienes falten a una reunión sin justificación. Se puede ajustar en cada reunión.">
-        <Form.Item name="multa_inasistencia" noStyle><InputNumber min={0} max={999} step={0.5} precision={2} prefix="$" style={{ width: 150 }} /></Form.Item>
-      </Fila>
-      {!Number(multa) && (
-        <Alert type="warning" showIcon style={{ borderRadius: 10, marginTop: 8 }}
-          title="Aún no se ha definido el valor de la multa"
-          description="Confírmalo con la Directiva. Mientras sea $0.00, al cerrar una reunión no se generarán multas." />
-      )}
+      <Alert type="info" showIcon style={{ borderRadius: 10, marginTop: 8 }}
+        title="La multa se define en cada categoría"
+        description="Ve a la pestaña de categorías y edita la que corresponda. Al cerrar una reunión, cada ausente recibe la multa de su categoría; las categorías con $0.00 no pagan multa." />
 
       <div className="cfg-guardar">
         <span style={{ color: '#94A3B8', fontSize: 13 }}>Los cambios se aplican desde la próxima revisión automática</span>
@@ -209,8 +200,8 @@ function Categorias() {
   function abrir(cat) {
     setEditando(cat || {});
     form.setFieldsValue(cat
-      ? { ...cat, cuota_mensual: Number(cat.cuota_mensual) }
-      : { nombre_categoria: '', descripcion: '', cuota_mensual: 0, estado_activo: true });
+      ? { ...cat, cuota_mensual: Number(cat.cuota_mensual), multa_inasistencia: Number(cat.multa_inasistencia || 0) }
+      : { nombre_categoria: '', descripcion: '', cuota_mensual: 0, multa_inasistencia: 0, estado_activo: true });
   }
 
   async function guardar(v) {
@@ -243,6 +234,10 @@ function Categorias() {
         ? <b className="num">{money(v)}</b>
         : <Tooltip title="Sin monto: los socios de esta categoría no generan deuda"><span><Pill tone="warning" dot={false}>Sin definir</Pill></span></Tooltip>),
     },
+    {
+      title: 'Multa por inasistencia', dataIndex: 'multa_inasistencia', key: 'm', align: 'right',
+      render: (v) => (Number(v) > 0 ? <b className="num">{money(v)}</b> : <span style={{ color: '#94A3B8' }}>No aplica</span>),
+    },
     { title: 'Socios activos', dataIndex: 'total_socios_activos', key: 's', align: 'center', render: (v, r) => <span>{v} <span style={{ color: '#94A3B8' }}>/ {r.total_socios}</span></span> },
     { title: 'Estado', dataIndex: 'estado_activo', key: 'e', render: (v) => (v ? <Pill tone="success">Disponible</Pill> : <Pill tone="neutral">Oculta</Pill>) },
     { title: '', key: 'a', align: 'right', render: (_, r) => <Button icon={<EditOutlined />} onClick={() => abrir(r)}>Editar</Button> },
@@ -252,7 +247,7 @@ function Categorias() {
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ color: '#64748B', maxWidth: 620 }}>
-          Define cuánto paga cada tipo de socio al mes. Un cambio de monto se aplica a las <b>próximas</b> cuotas que se generen; las ya generadas no cambian.
+          Define cuánto paga cada tipo de socio al mes y la multa si falta a una reunión. Un cambio de monto se aplica a las <b>próximas</b> cuotas que se generen; las ya generadas no cambian.
         </div>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => abrir(null)}>Nueva categoría</Button>
       </div>
@@ -272,6 +267,10 @@ function Categorias() {
           <Form.Item name="descripcion" label="Descripción"><Input maxLength={250} /></Form.Item>
           <Form.Item name="cuota_mensual" label="Cuota mensual" rules={[{ required: true, message: 'Ingrese el monto' }]}>
             <InputNumber min={0} max={9999} step={0.25} precision={2} prefix="$" style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="multa_inasistencia" label="Multa por faltar a una reunión"
+            extra="Se cobra a los socios de esta categoría que falten sin justificación. Deja $0.00 si no aplica.">
+            <InputNumber min={0} max={999} step={0.5} precision={2} prefix="$" style={{ width: '100%' }} />
           </Form.Item>
           {editando?.id_categoria && Number(editando.total_socios_activos) > 0 && (
             <Alert type="warning" showIcon style={{ marginBottom: 16, borderRadius: 10 }}

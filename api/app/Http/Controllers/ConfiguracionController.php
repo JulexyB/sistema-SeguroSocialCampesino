@@ -57,7 +57,6 @@ class ConfiguracionController extends Controller
             'auto_generar_cuotas'   => 'sometimes|in:0,1',
             'auto_recordatorio_dias' => 'sometimes|integer|min:0|max:15',
             'auto_marcar_mora'      => 'sometimes|in:0,1',
-            'multa_inasistencia'    => 'sometimes|numeric|min:0|max:999',
         ], [
             'org_whatsapp.regex' => 'El WhatsApp debe tener el formato 5939XXXXXXXX (código de país, sin + ni espacios)',
             'cuota_dia_vencimiento.max' => 'El día de vencimiento debe estar entre 1 y 28 (para que exista en todos los meses)',
@@ -96,6 +95,7 @@ class ConfiguracionController extends Controller
             'nombre_categoria' => 'required|string|max:100|unique:categoria_socios,nombre_categoria' . ($id ? ",{$id}" : ''),
             'descripcion'      => 'nullable|string|max:250',
             'cuota_mensual'    => 'required|numeric|min:0|max:9999',
+            'multa_inasistencia' => 'sometimes|numeric|min:0|max:999',
             'estado_activo'    => 'boolean',
         ], ['nombre_categoria.unique' => 'Ya existe una categoría con ese nombre']);
 
@@ -110,7 +110,8 @@ class ConfiguracionController extends Controller
         } else {
             $cat = CategoriaSocio::create($datos + ['estado_activo' => true]);
             Auditoria::registrar('Configuración', 'Categoría creada',
-                "Categoría \"{$cat->nombre_categoria}\" con cuota de \$" . number_format($cat->cuota_mensual, 2), $cat->id);
+                "Categoría \"{$cat->nombre_categoria}\" con cuota de \$" . number_format($cat->cuota_mensual, 2)
+                . ((float) $cat->multa_inasistencia > 0 ? ' y multa por inasistencia de $' . number_format($cat->multa_inasistencia, 2) : ''), $cat->id);
             $mensaje = 'Categoría creada';
         }
 

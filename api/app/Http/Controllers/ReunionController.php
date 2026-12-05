@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asistencia;
-use App\Models\Configuracion;
+use App\Models\CategoriaSocio;
 use App\Models\MultaSancion;
 use App\Models\Notificacion;
 use App\Models\Reunion;
@@ -20,6 +20,14 @@ class ReunionController extends Controller
         return $r->fecha->format('d/m/Y') . ($r->hora ? " a las {$r->hora}" : '');
     }
 
+    /** Categorías activas que tienen multa por inasistencia (para mostrarlas en pantalla) */
+    private static function multasPorCategoria()
+    {
+        return CategoriaSocio::where('estado_activo', true)->where('multa_inasistencia', '>', 0)->orderBy('id')
+            ->get(['id', 'nombre_categoria', 'multa_inasistencia'])
+            ->map(fn($c) => ['nombre_categoria' => $c->nombre_categoria, 'multa' => (float) $c->multa_inasistencia])->values();
+    }
+
     public function index()
     {
         $reuniones = Reunion::withCount([
@@ -28,12 +36,13 @@ class ReunionController extends Controller
             'asistencias as justificados' => fn($q) => $q->where('estado', 'Justificado'),
             'multas as multas'            => fn($q) => $q->where('estado_cobro', '!=', 'Anulado'),
         ])->withSum(['multas as multas_cobradas' => fn($q) => $q->where('estado_cobro', 'Cobrado')], 'monto')
+            ->withSum(['multas as multas_total' => fn($q) => $q->where('estado_cobro', '!=', 'Anulado')], 'monto')
             ->orderByDesc('fecha')->orderByDesc('id')->get();
 
         return response()->json([
-            'reuniones'     => $reuniones,
+            'reuniones'      => $reuniones,
             'socios_activos' => Socio::where('estado_actividad', 'Activo')->count(),
-            'multa_config'  => (float) Configuracion::valor('multa_inasistencia', 0),
+            'multas_categoria' => self::multasPorCategoria(),
         ]);
     }
 
@@ -53,18 +62,20 @@ class ReunionController extends Controller
         $avisados = 0;
 
         if ($request->boolean('convocar')) {
-            $multa = (float) Configuracion::valor('multa_inasistencia', 0);
-            $texto = sprintf('%s: "%s" el %s%s.%s%s',
+            $texto = sprintf('%s: "%s" el %s%s.%s',
                 $reunion->tipo === 'Minga' ? 'Convocatoria a minga' : "Convocatoria a {$reunion->tipo}",
                 $reunion->titulo, self::fechaTexto($reunion),
                 $reunion->lugar ? " en {$reunion->lugar}" : '',
-                $reunion->descripcion ? " {$reunion->descripcion}" : '',
-                $multa > 0 ? sprintf(' La inasistencia sin justificación tiene una multa de $%s.', number_format($multa, 2)) : '');
+                $reunion->descripcion ? " {$reunion->descripcion}" : '');
 
-            foreach (Socio::where('estado_actividad', 'Activo')->pluck('id') as $idSocio) {
+            // A cada socio se le indica la multa de su propia categoría (si tiene)
+            foreach (Socio::with('categoria')->where('estado_actividad', 'Activo')->get() as $socio) {
+                $multa = (float) ($socio->categoria?->multa_inasistencia ?? 0);
                 Notificacion::create([
-                    'id_socio' => $idSocio, 'id_usuario_genera' => $request->usuario->id, 'tipo' => 'Informacion',
-                    'asunto' => "Convocatoria: {$reunion->titulo}", 'mensaje' => $texto, 'leida' => false,
+                    'id_socio' => $socio->id, 'id_usuario_genera' => $request->usuario->id, 'tipo' => 'Informacion',
+                    'asunto' => "Convocatoria: {$reunion->titulo}",
+                    'mensaje' => $texto . ($multa > 0 ? sprintf(' La inasistencia sin justificación tiene una multa de $%s.', number_format($multa, 2)) : ''),
+                    'leida' => false,
                 ]);
                 $avisados++;
             }
@@ -93,6 +104,8 @@ class ReunionController extends Controller
                 'telefono'          => $s->telefono,
                 'estado'            => $registros[$s->id]->estado ?? null,
                 'observacion'       => $registros[$s->id]->observacion ?? null,
+                'nombre_categoria'  => $s->categoria?->nombre_categoria,
+                'multa_categoria'   => (float) ($s->categoria?->multa_inasistencia ?? 0),
                 'multa'             => isset($multas[$s->id]) ? [
                     'id' => $multas[$s->id]->id, 'monto' => $multas[$s->id]->monto, 'estado_cobro' => $multas[$s->id]->estado_cobro,
                 ] : null,
@@ -101,7 +114,7 @@ class ReunionController extends Controller
         return response()->json([
             'reunion'      => $reunion,
             'socios'       => $socios,
-            'multa_config' => (float) Configuracion::valor('multa_inasistencia', 0),
+            'multas_categoria' => self::multasPorCategoria(),
         ]);
     }
 
@@ -134,11 +147,10 @@ class ReunionController extends Controller
 
     /**
      * Cierra la reunión. Los socios activos sin registro se consideran ausentes.
-     * Genera la multa a cada ausente (si el valor es mayor a $0) y le avisa.
+     * A cada ausente se le genera la multa que fija su categoría (si es mayor a $0) y se le avisa.
      */
     public function cerrar(Request $request, $id)
     {
-        $request->validate(['monto_multa' => 'required|numeric|min:0|max:999']);
         $reunion = Reunion::findOrFail($id);
         if ($reunion->estado !== 'Programada') {
             return response()->json(['mensaje' => 'La reunión ya fue cerrada'], 400);
@@ -147,10 +159,9 @@ class ReunionController extends Controller
             return response()->json(['mensaje' => 'No se puede cerrar una reunión que todavía no se realiza'], 400);
         }
 
-        $monto = round((float) $request->monto_multa, 2);
         $res = ['ausentes' => 0, 'multas' => 0, 'total' => 0];
 
-        DB::transaction(function () use ($reunion, $monto, $request, &$res) {
+        DB::transaction(function () use ($reunion, $request, &$res) {
             // Quien no tiene registro cuenta como ausente
             $conRegistro = Asistencia::where('id_reunion', $reunion->id)->pluck('id_socio');
             foreach (Socio::where('estado_actividad', 'Activo')->whereNotIn('id', $conRegistro)->pluck('id') as $idSocio) {
@@ -160,10 +171,15 @@ class ReunionController extends Controller
             $ausentes = Asistencia::where('id_reunion', $reunion->id)->where('estado', 'Ausente')->pluck('id_socio');
             $res['ausentes'] = $ausentes->count();
 
-            if ($monto > 0 && $ausentes->isNotEmpty()) {
+            // Multa según la categoría de cada ausente (solo las categorías con multa > $0)
+            $multados = Socio::with('categoria')->whereIn('id', $ausentes)->get()
+                ->mapWithKeys(fn($s) => [$s->id => round((float) ($s->categoria?->multa_inasistencia ?? 0), 2)])
+                ->filter(fn($m) => $m > 0);
+
+            if ($multados->isNotEmpty()) {
                 [$periodo] = CicloCuotas::asegurarPeriodo($reunion->fecha->month, $reunion->fecha->year);
                 $motivo = "Inasistencia a {$reunion->tipo}: {$reunion->titulo} ({$reunion->fecha->format('d/m/Y')})";
-                foreach ($ausentes as $idSocio) {
+                foreach ($multados as $idSocio => $monto) {
                     MultaSancion::create([
                         'id_socio' => $idSocio, 'id_periodo' => $periodo->id, 'id_reunion' => $reunion->id,
                         'id_usuario_emite' => $request->usuario->id, 'motivo' => $motivo, 'monto' => $monto,
@@ -179,14 +195,15 @@ class ReunionController extends Controller
                     ]);
                     $res['multas']++;
                 }
-                $res['total'] = round($res['multas'] * $monto, 2);
+                $res['total'] = round($multados->sum(), 2);
             }
 
-            $reunion->update(['estado' => 'Realizada', 'monto_multa' => $monto, 'cerrada_en' => now()]);
+            // monto_multa guarda el valor aplicado (el mayor, si hubo categorías con montos distintos)
+            $reunion->update(['estado' => 'Realizada', 'monto_multa' => $multados->max() ?? 0, 'cerrada_en' => now()]);
         });
 
         Auditoria::registrar('Reuniones', 'Reunión cerrada',
-            "\"{$reunion->titulo}\": {$res['ausentes']} ausentes, {$res['multas']} multas de \$" . number_format($monto, 2)
+            "\"{$reunion->titulo}\": {$res['ausentes']} ausentes, {$res['multas']} multas"
             . " (total \$" . number_format($res['total'], 2) . ')', $reunion->id, $res);
 
         return response()->json([

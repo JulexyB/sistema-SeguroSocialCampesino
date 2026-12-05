@@ -51,18 +51,31 @@ class PermisosTest extends TestCase
         foreach (['/api/reportes/panel', '/api/balance', '/api/configuracion', '/api/bitacora', '/api/respaldos'] as $ruta) {
             $this->como($secre)->getJson($ruta)->assertForbidden();
         }
-        $this->como($secre)->putJson('/api/configuracion', ['multa_inasistencia' => 50])->assertForbidden();
+        $this->como($secre)->putJson('/api/configuracion', ['org_nombre' => 'Otra'])->assertForbidden();
+        $this->como($secre)->putJson('/api/categorias/1', ['nombre_categoria' => 'Comuneros', 'cuota_mensual' => 2, 'multa_inasistencia' => 50])->assertForbidden();
         $this->como($secre)->deleteJson('/api/egresos/1')->assertForbidden();
         $this->como($secre)->postJson('/api/multas/1/anular', ['motivo' => 'Justificado'])->assertForbidden();
     }
 
-    public function test_la_directiva_configura_el_valor_de_la_multa(): void
+    public function test_la_directiva_configura_la_multa_de_cada_categoria(): void
     {
         $directiva = $this->directiva();
-        $this->como($directiva)->putJson('/api/configuracion', ['multa_inasistencia' => 2.5])->assertOk();
-        $this->assertSame('2.5', \App\Models\Configuracion::valor('multa_inasistencia'));
+        $cat = \App\Models\CategoriaSocio::where('nombre_categoria', 'Comuneros')->firstOrFail();
+        $datos = ['nombre_categoria' => 'Comuneros', 'cuota_mensual' => 2];
 
-        $this->como($directiva)->putJson('/api/configuracion', ['multa_inasistencia' => -1])->assertStatus(422);
+        $this->como($directiva)->putJson("/api/categorias/{$cat->id}", $datos + ['multa_inasistencia' => 2.5])->assertOk();
+        $this->assertSame('2.50', $cat->fresh()->multa_inasistencia);
+
+        $this->como($directiva)->putJson("/api/categorias/{$cat->id}", $datos + ['multa_inasistencia' => -1])->assertStatus(422);
+    }
+
+    public function test_solo_quedan_las_tres_categorias_de_la_directiva(): void
+    {
+        $this->assertSame(
+            ['Comuneros' => ['2.00', '0.00'], 'Comuneros y Seguridad Social' => ['5.75', '2.00'], 'Jubilado - Seguro Social Campesino' => ['1.75', '0.00']],
+            \App\Models\CategoriaSocio::orderBy('id')->get()
+                ->mapWithKeys(fn($c) => [$c->nombre_categoria => [$c->cuota_mensual, $c->multa_inasistencia]])->all()
+        );
     }
 
     public function test_una_cuenta_desactivada_pierde_el_acceso(): void

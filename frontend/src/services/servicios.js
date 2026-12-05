@@ -41,7 +41,7 @@ export const getReuniones = () => api.get('/reuniones');
 export const crearReunion = (data) => api.post('/reuniones', data);
 export const getReunion = (id) => api.get(`/reuniones/${id}`);
 export const guardarAsistencia = (id, asistencias) => api.put(`/reuniones/${id}/asistencia`, { asistencias });
-export const cerrarReunion = (id, monto_multa) => api.post(`/reuniones/${id}/cerrar`, { monto_multa });
+export const cerrarReunion = (id) => api.post(`/reuniones/${id}/cerrar`);
 export const cancelarReunion = (id) => api.post(`/reuniones/${id}/cancelar`);
 export const anularMulta = (id, motivo) => api.post(`/multas/${id}/anular`, { motivo });
 

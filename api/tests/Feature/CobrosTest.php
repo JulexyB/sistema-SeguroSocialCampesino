@@ -116,7 +116,7 @@ class CobrosTest extends TestCase
 
     public function test_anular_un_pago_parcial_deja_la_cuota_como_estaba(): void
     {
-        $socio = $this->crearSocio('Seguridad Social Campesina'); // $5.75
+        $socio = $this->crearSocio('Comuneros y Seguridad Social'); // $5.75
         $periodo = $this->periodoConCuotas();
         $cuota = $this->cuotaDe($socio, $periodo);
         $secre = $this->secretaria();

@@ -69,6 +69,7 @@ class CuotaController extends Controller
                 'id_cuota'          => $c->id,
                 'id_socio'          => $c->id_socio,
                 'cedula'            => $c->socio->cedula,
+                'numero_socio'      => $c->socio->numero_socio,
                 'nombres_completos' => $c->socio->nombres_completos,
                 'nombre_categoria'  => $c->categoria->nombre_categoria,
                 'cuota_mensual'     => $c->categoria->cuota_mensual,

@@ -11,6 +11,19 @@ use App\Support\Auditoria;
 
 class SocioController extends Controller
 {
+    private const MENSAJES_NUMEROS = [
+        'numero_socio.unique'      => 'Ese Nº de socio ya pertenece a otra persona (los números no se reutilizan)',
+        'numero_socio.integer'     => 'El Nº de socio debe ser un número entero',
+        'numero_afiliacion.unique' => 'Ese Nº de afiliación ya está registrado en otro socio',
+        'numero_afiliacion.regex'  => 'El Nº de afiliación solo puede tener números',
+    ];
+
+    /** Número que se sugiere al registrar un socio nuevo */
+    public function siguienteNumero()
+    {
+        return response()->json(['numero_socio' => Socio::siguienteNumero()]);
+    }
+
     public function index(Request $request)
     {
         $query = Socio::with('categoria')
@@ -171,7 +184,9 @@ class SocioController extends Controller
             'fecha_nacimiento'    => 'nullable|date',
             'genero'              => 'nullable|in:Masculino,Femenino',
             'lugar_nacimiento'    => 'nullable|string|max:100',
-        ]);
+            'numero_socio'        => 'nullable|integer|min:1|max:999999|unique:socios,numero_socio',
+            'numero_afiliacion'   => ['nullable', 'regex:/^\d{1,20}$/', 'unique:socios,numero_afiliacion'],
+        ], self::MENSAJES_NUMEROS);
 
         DB::beginTransaction();
         try {
@@ -179,8 +194,10 @@ class SocioController extends Controller
                 ...$request->only([
                     'cedula', 'nombres_completos', 'telefono',
                     'direccion', 'correo_personal', 'fecha_nacimiento', 'genero', 'lugar_nacimiento',
-                    'fecha_ingreso', 'id_categoria_actual'
+                    'fecha_ingreso', 'id_categoria_actual', 'numero_afiliacion',
                 ]),
+                // Si no se indica, se le asigna el siguiente número libre
+                'numero_socio'     => $request->filled('numero_socio') ? (int) $request->numero_socio : Socio::siguienteNumero(),
                 'estado_actividad' => 'Activo',
             ]);
 
@@ -192,8 +209,11 @@ class SocioController extends Controller
             ]);
 
             DB::commit();
-            Auditoria::registrar('Socios', 'Socio registrado', "{$socio->nombres_completos} (C.I. {$socio->cedula})", $socio->id);
-            return response()->json(['mensaje' => 'Socio registrado correctamente', 'id_socio' => $socio->id], 201);
+            Auditoria::registrar('Socios', 'Socio registrado', "Nº {$socio->numero_socio} · {$socio->nombres_completos} (C.I. {$socio->cedula})", $socio->id);
+            return response()->json([
+                'mensaje' => "Socio registrado correctamente con el Nº {$socio->numero_socio}",
+                'id_socio' => $socio->id, 'numero_socio' => $socio->numero_socio,
+            ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['mensaje' => 'Error al registrar el socio'], 500);
@@ -300,14 +320,17 @@ class SocioController extends Controller
             'genero'            => 'nullable|in:Masculino,Femenino',
             'lugar_nacimiento'  => 'nullable|string|max:100',
             'estado_actividad'  => 'nullable|in:Activo,Inactivo,Retirado',
+            'numero_socio'      => 'sometimes|required|integer|min:1|max:999999|unique:socios,numero_socio,' . $socio->id,
+            'numero_afiliacion' => ['nullable', 'regex:/^\d{1,20}$/', 'unique:socios,numero_afiliacion,' . $socio->id],
         ], [
             'cedula.unique' => 'Ya existe otro socio con esa cédula',
             'cedula.size'   => 'La cédula debe tener 10 dígitos',
+            ...self::MENSAJES_NUMEROS,
         ]);
 
         $campos = $request->only([
             'cedula', 'nombres_completos', 'telefono', 'direccion', 'correo_personal',
-            'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'estado_actividad'
+            'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'estado_actividad', 'numero_socio', 'numero_afiliacion',
         ]);
         $antes = array_map(fn($v) => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v, $socio->only(array_keys($campos)));
         $socio->update($campos);

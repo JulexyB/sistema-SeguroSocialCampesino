@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Table, Button, Modal, Form, Input, Select, DatePicker,
+  Table, Button, Modal, Form, Input, InputNumber, Select, DatePicker,
   Card, message, Row, Col, Empty, Segmented, Tooltip,
 } from 'antd';
 import {
@@ -9,7 +9,7 @@ import {
   WhatsAppOutlined, RightOutlined, FileExcelOutlined, MobileOutlined, CheckCircleOutlined, CloudUploadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { getSocios, crearSocio, getSociosPorCategoria } from '../services/servicios.js';
+import { getSocios, crearSocio, getSociosPorCategoria, getSiguienteNumeroSocio } from '../services/servicios.js';
 import Layout from '../components/Layout.jsx';
 import ImportarSociosModal from '../components/ImportarSociosModal.jsx';
 import { PageHeader, Pill, Person, ModalTitle, StatCard, StatGrid } from '../components/ui.jsx';
@@ -56,7 +56,7 @@ export default function Socios() {
         fecha_nacimiento: valores.fecha_nacimiento?.format('YYYY-MM-DD'),
         fecha_ingreso: valores.fecha_ingreso?.format('YYYY-MM-DD'),
       });
-      message.success('Socio registrado correctamente');
+      message.success(data?.mensaje || 'Socio registrado correctamente');
       setModalReg(false);
       form.resetFields();
       if (data?.id_socio) navigate(`/socios/${data.id_socio}`);
@@ -69,16 +69,25 @@ export default function Socios() {
     }
   }
 
+  function abrirRegistro() {
+    form.resetFields();
+    setModalReg(true);
+    getSiguienteNumeroSocio().then(({ data }) => form.setFieldsValue({ numero_socio: data.numero_socio })).catch(() => {});
+  }
+
   const n = normalizar(busqueda.trim());
   const sociosFiltrados = socios.filter((s) =>
     (!filtroCategoria || s.id_categoria_actual === filtroCategoria) &&
-    (!n || normalizar(s.nombres_completos).includes(n) || String(s.cedula).includes(n))
+    (!n || normalizar(s.nombres_completos).includes(n) || String(s.cedula).includes(n)
+      || String(s.numero_socio ?? '') === n.replace(/^n[°º]?\s*/, '') || String(s.numero_afiliacion ?? '').includes(n))
   );
   const conApp = socios.filter((s) => s.tiene_cuenta).length;
   const activos = socios.filter((s) => s.estado_actividad === 'Activo').length;
 
   function exportar() {
     exportarExcel('socios', [
+      { titulo: 'Nº socio', valor: (s) => s.numero_socio },
+      { titulo: 'Nº afiliación', valor: (s) => s.numero_afiliacion },
       { titulo: 'Cédula', valor: (s) => s.cedula },
       { titulo: 'Nombres', valor: (s) => s.nombres_completos },
       { titulo: 'Categoría', valor: (s) => s.nombre_categoria },
@@ -96,6 +105,11 @@ export default function Socios() {
   }
 
   const columnas = [
+    {
+      title: 'Nº', dataIndex: 'numero_socio', key: 'numero_socio', width: 70, align: 'center',
+      sorter: (a, b) => (a.numero_socio ?? Infinity) - (b.numero_socio ?? Infinity),
+      render: (v) => (v ? <b className="num">{v}</b> : <span style={{ color: '#CBD5E1' }}>—</span>),
+    },
     {
       title: 'Socio', dataIndex: 'nombres_completos', key: 'nombres_completos',
       sorter: (a, b) => a.nombres_completos.localeCompare(b.nombres_completos),
@@ -153,7 +167,7 @@ export default function Socios() {
         actions={<>
           <Button icon={<FileExcelOutlined />} onClick={exportar}>Exportar</Button>
           <Button icon={<CloudUploadOutlined />} onClick={() => setModalImportar(true)}>Importar</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalReg(true)}>Registrar socio</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={abrirRegistro}>Registrar socio</Button>
         </>}
       />
 
@@ -167,7 +181,7 @@ export default function Socios() {
       <div className="toolbar">
         <Input
           className="grow"
-          placeholder="Buscar por nombre o cédula…"
+          placeholder="Buscar por nombre, cédula, Nº de socio o de afiliación…"
           prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
@@ -226,6 +240,18 @@ export default function Socios() {
       >
         <Form form={form} onFinish={handleSubmit} layout="vertical" style={{ marginTop: 20 }} initialValues={{ fecha_ingreso: dayjs() }}>
           <Row gutter={16}>
+            <Col xs={24} sm={12}>
+              <Form.Item name="numero_socio" label="Nº de socio" extra="Se sugiere el siguiente libre. Es de la persona para siempre: no se reutiliza."
+                rules={[{ required: true, message: 'Ingrese el número' }]}>
+                <InputNumber min={1} max={999999} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="numero_afiliacion" label="Nº de afiliación" extra="Número de afiliación del IESS (si lo tiene)"
+                rules={[{ pattern: /^\d{1,20}$/, message: 'Solo números' }]}>
+                <Input placeholder="1600682" maxLength={20} />
+              </Form.Item>
+            </Col>
             <Col xs={24} sm={12}>
               <Form.Item name="cedula" label="Cédula" rules={[{ required: true, message: 'Ingrese la cédula' }, { len: 10, message: 'Debe tener 10 dígitos' }]}>
                 <Input placeholder="1312345678" maxLength={10} />

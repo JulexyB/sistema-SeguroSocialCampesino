@@ -208,7 +208,7 @@ export default function Cuotas() {
 
         <Input
           className="grow"
-          placeholder="Buscar por nombre o cédula…"
+          placeholder="Buscar por nombre, cédula o Nº de socio…"
           prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
@@ -221,7 +221,8 @@ export default function Cuotas() {
           columns={columnas}
           dataSource={cuotas.filter(c =>
             c.nombres_completos?.toLowerCase().includes(busqueda.toLowerCase()) ||
-            c.cedula?.includes(busqueda)
+            c.cedula?.includes(busqueda) ||
+            String(c.numero_socio ?? '') === busqueda.trim()
           )}
           rowKey="id_cuota"
           loading={cargando}

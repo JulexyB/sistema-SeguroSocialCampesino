@@ -10,6 +10,7 @@ export const login = (correo, password) =>
 export const getSocios = (params) => api.get('/socios', { params });
 export const getSocio = (id) => api.get(`/socios/${id}`);
 export const crearSocio = (data) => api.post('/socios', data);
+export const getSiguienteNumeroSocio = () => api.get('/socios/siguiente-numero');
 export const actualizarSocio = (id, data) => api.put(`/socios/${id}`, data);
 export const getSociosPorCategoria = () => api.get('/socios/por-categoria');
 export const cambiarCategoria = (id, data) => api.patch(`/socios/${id}/categoria`, data);

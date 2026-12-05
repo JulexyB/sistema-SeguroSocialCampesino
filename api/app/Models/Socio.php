@@ -8,7 +8,7 @@ class Socio extends Model
 {
     protected $table = 'socios';
     protected $fillable = [
-        'id_categoria_actual', 'cedula', 'nombres_completos',
+        'id_categoria_actual', 'numero_socio', 'numero_afiliacion', 'cedula', 'nombres_completos',
         'telefono', 'direccion', 'correo_personal',
         'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'fecha_ingreso', 'estado_actividad'
     ];
@@ -34,6 +34,15 @@ class Socio extends Model
     public function getCuotaMensualAttribute()
     {
         return $this->categoria?->cuota_mensual;
+    }
+
+    /**
+     * Siguiente Nº de socio libre: siempre después del mayor ya usado (no rellena huecos),
+     * para que el número de un socio retirado o fallecido nunca pase a otra persona.
+     */
+    public static function siguienteNumero(): int
+    {
+        return (int) static::max('numero_socio') + 1;
     }
 
     public function categoria()

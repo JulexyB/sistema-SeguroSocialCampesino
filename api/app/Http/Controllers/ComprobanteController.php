@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\ComprobanteIngreso;
+use App\Support\ComprobantePago;
 use App\Support\ReciboTermico;
 use App\Models\Notificacion;
 use App\Support\Auditoria;
@@ -224,10 +225,13 @@ class ComprobanteController extends Controller
             ], 500);
         }
 
-        // Ancho del rollo: 80 mm por defecto, o ?ancho=58 para impresoras pequeñas
-        $ancho = (int) $request->query('ancho', config('app.recibo_ancho_mm', 80));
+        // Por defecto, el comprobante con el formato de la organización.
+        // ?formato=termico da el recibo para impresora de rollo (80 mm, o ?ancho=58).
+        $contenido = $request->query('formato') === 'termico'
+            ? ReciboTermico::pdf($comp, (int) $request->query('ancho', config('app.recibo_ancho_mm', 80)))
+            : ComprobantePago::pdf($comp);
 
-        return response(ReciboTermico::pdf($comp, $ancho), 200, [
+        return response($contenido, 200, [
             'Content-Type'        => 'application/pdf',
             'Content-Disposition' => "inline; filename=recibo-{$comp->numero_comprobante}.pdf",
         ]);

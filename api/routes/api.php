@@ -35,6 +35,7 @@ Route::middleware('auth.jwt')->group(function () {
         Route::get('/socios',                    [SocioController::class, 'index']);
         Route::get('/socios/por-categoria',      [SocioController::class, 'porCategoria']);
         Route::get('/socios/plantilla',          [SocioController::class, 'plantilla']);
+        Route::get('/socios/siguiente-numero',   [SocioController::class, 'siguienteNumero']);
         Route::post('/socios',                   [SocioController::class, 'store']);
         Route::post('/socios/importar',          [SocioController::class, 'importar']);
         Route::get('/socios/{id}',               [SocioController::class, 'show']);

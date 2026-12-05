@@ -99,6 +99,30 @@ function Organizacion() {
         </Col>
       </Row>
 
+      <h3 className="cfg-titulo"><ClockCircleOutlined /> Textos del comprobante de pago</h3>
+      <Row gutter={16}>
+        <Col xs={24} md={12}>
+          <Form.Item name="recibo_unidad" label="Encabezado" extra="Va debajo de «Instituto Ecuatoriano de Seguridad Social»">
+            <Input maxLength={80} placeholder="SEGURO SOCIAL CAMPESINO ESTANCIA VIEJA" />
+          </Form.Item>
+        </Col>
+        <Col xs={24} md={12}>
+          <Form.Item name="recibo_comuna" label="Comuna (recibo de jubilados)" extra="Primera línea del recibo del fondo mortuorio para jubilados">
+            <Input maxLength={80} placeholder="COMUNA ESTANCIA VIEJA" />
+          </Form.Item>
+        </Col>
+        <Col xs={24} md={12}>
+          <Form.Item name="recibo_organizacion" label="Organización" extra="Punto «2. Organización» del recibo">
+            <Input maxLength={80} placeholder="Estancia Vieja" />
+          </Form.Item>
+        </Col>
+        <Col xs={24} md={12}>
+          <Form.Item name="recibo_agendamiento" label="Agendamiento" extra="Último punto del recibo: celular y horario para agendar citas">
+            <Input maxLength={80} placeholder="Cel.: 0991234567 – 10 a.m. a 11 a.m." />
+          </Form.Item>
+        </Col>
+      </Row>
+
       <div className="cfg-guardar">
         <span style={{ color: cambiado ? '#B45309' : '#94A3B8', fontSize: 13 }}>{cambiado ? 'Tienes cambios sin guardar' : 'Sin cambios pendientes'}</span>
         <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={guardando} disabled={!cambiado}>Guardar cambios</Button>

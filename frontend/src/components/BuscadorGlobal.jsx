@@ -50,7 +50,7 @@ export default function BuscadorGlobal({ open, onClose }) {
       .filter(([, r]) => !n || normalizar(r.label).includes(n))
       .map(([ruta, r]) => ({ tipo: 'seccion', clave: ruta, ruta, r }));
     const listaSocios = !n ? [] : (socios || [])
-      .filter((s) => normalizar(s.nombres_completos).includes(n) || String(s.cedula).includes(n))
+      .filter((s) => normalizar(s.nombres_completos).includes(n) || String(s.cedula).includes(n) || String(s.numero_socio ?? "") === n || String(s.numero_afiliacion ?? "").includes(n))
       .slice(0, 6)
       .map((s) => ({ tipo: 'socio', clave: `s${s.id}`, s }));
     const listaRecibos = recibos.map((c) => ({ tipo: 'recibo', clave: `c${c.id}`, c }));
@@ -108,7 +108,7 @@ export default function BuscadorGlobal({ open, onClose }) {
                 {item.tipo === 'socio' && (
                   <>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <Person name={item.s.nombres_completos} sub={`C.I. ${item.s.cedula} · ${item.s.nombre_categoria || ''}`} seed={item.s.id} />
+                      <Person name={item.s.nombres_completos} sub={`${item.s.numero_socio ? `Nº ${item.s.numero_socio} · ` : ''}C.I. ${item.s.cedula} · ${item.s.nombre_categoria || ''}`} seed={item.s.id} />
                     </div>
                     <Pill estado={item.s.estado_actividad} />
                   </>

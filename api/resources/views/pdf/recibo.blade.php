@@ -95,6 +95,8 @@
   {{-- Socio --}}
   <div class="b up">{{ $comp->socio->nombres_completos }}</div>
   <table>
+    @if ($comp->socio->numero_socio)<tr><td class="k">Nº socio:</td><td class="b">{{ $comp->socio->numero_socio }}</td></tr>@endif
+    @if ($comp->socio->numero_afiliacion)<tr><td class="k">Afiliación:</td><td class="mono">{{ $comp->socio->numero_afiliacion }}</td></tr>@endif
     <tr><td class="k">C.I.:</td><td class="mono">{{ $comp->socio->cedula }}</td></tr>
     <tr><td class="k">Categoría:</td><td>{{ $comp->socio->categoria->nombre_categoria ?? '—' }}</td></tr>
   </table>

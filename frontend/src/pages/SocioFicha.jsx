@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Card, Button, Tabs, Table, Modal, Form, Input, Select, DatePicker, Dropdown,
+  Card, Button, Tabs, Table, Modal, Form, Input, InputNumber, Select, DatePicker, Dropdown,
   Empty, Result, Skeleton, Tooltip, Segmented, message,
 } from 'antd';
 import {
@@ -102,8 +102,11 @@ export default function SocioFicha() {
   async function guardarEdicion(v) {
     setGuardando(true);
     try {
+      const { numero_socio, ...resto } = v;
       await actualizarSocio(socio.id, {
-        ...v,
+        ...resto,
+        ...(numero_socio ? { numero_socio } : {}),
+        numero_afiliacion: v.numero_afiliacion?.trim() || null,
         fecha_nacimiento: v.fecha_nacimiento?.format('YYYY-MM-DD') || null,
         genero: v.genero || null,
         lugar_nacimiento: v.lugar_nacimiento?.trim() || null,
@@ -241,7 +244,10 @@ export default function SocioFicha() {
         <div className="ficha-avatar">{iniciales(socio.nombres_completos)}</div>
         <div style={{ flex: 1, minWidth: 220 }}>
           <h1 className="ficha-nombre">{socio.nombres_completos}</h1>
-          <div className="ficha-sub">C.I. {socio.cedula} · Socio desde {formatFecha(socio.fecha_ingreso)}</div>
+          <div className="ficha-sub">
+            {socio.numero_socio ? <b>Socio Nº {socio.numero_socio} · </b> : null}
+            C.I. {socio.cedula}{socio.numero_afiliacion ? ` · Afiliación ${socio.numero_afiliacion}` : ''} · Socio desde {formatFecha(socio.fecha_ingreso)}
+          </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
             <Pill estado={socio.estado_actividad} />
             <Pill tone="violet" dot={false}>{socio.nombre_categoria} · {money(socio.cuota_mensual)}/mes</Pill>
@@ -278,6 +284,8 @@ export default function SocioFicha() {
         {verMas && (
           <div className="ficha-detalle">
             <div className="info-grid">
+              <InfoItem label="Nº de socio">{socio.numero_socio}</InfoItem>
+              <InfoItem label="Nº de afiliación">{socio.numero_afiliacion}</InfoItem>
               <InfoItem label="Cédula">{socio.cedula}</InfoItem>
               <InfoItem label="Teléfono">{socio.telefono}</InfoItem>
               <InfoItem label="Correo personal">{socio.correo_personal}</InfoItem>
@@ -496,6 +504,12 @@ export default function SocioFicha() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0 16px' }}>
             <Form.Item name="nombres_completos" label="Nombres completos" rules={[{ required: true, message: 'Ingrese los nombres' }]} style={{ gridColumn: '1 / -1' }}>
               <Input />
+            </Form.Item>
+            <Form.Item name="numero_socio" label="Nº de socio" extra="Único y para siempre de esta persona">
+              <InputNumber min={1} max={999999} precision={0} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="numero_afiliacion" label="Nº de afiliación" rules={[{ pattern: /^\d{1,20}$/, message: 'Solo números' }]}>
+              <Input maxLength={20} placeholder="1600682" />
             </Form.Item>
             <Form.Item name="cedula" label="Cédula" rules={[{ required: true, len: 10, message: 'La cédula debe tener 10 dígitos' }]}>
               <Input maxLength={10} />

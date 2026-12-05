@@ -95,6 +95,7 @@ export default function SocioFicha() {
     formEditar.setFieldsValue({
       ...socio,
       fecha_nacimiento: socio.fecha_nacimiento ? dayjs(socio.fecha_nacimiento) : null,
+      fecha_fallecimiento: socio.fecha_fallecimiento ? dayjs(socio.fecha_fallecimiento) : null,
     });
     setModal('editar');
   }
@@ -108,6 +109,7 @@ export default function SocioFicha() {
         ...(numero_socio ? { numero_socio } : {}),
         numero_afiliacion: v.numero_afiliacion?.trim() || null,
         fecha_nacimiento: v.fecha_nacimiento?.format('YYYY-MM-DD') || null,
+        fecha_fallecimiento: v.estado_actividad === 'Fallecido' ? (v.fecha_fallecimiento?.format('YYYY-MM-DD') || null) : null,
         genero: v.genero || null,
         lugar_nacimiento: v.lugar_nacimiento?.trim() || null,
       });
@@ -250,6 +252,9 @@ export default function SocioFicha() {
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
             <Pill estado={socio.estado_actividad} />
+            {socio.estado_actividad === 'Fallecido' && socio.fecha_fallecimiento && (
+              <Pill tone="neutral" dot={false}>Falleció el {formatFecha(socio.fecha_fallecimiento)}</Pill>
+            )}
             <Pill tone="violet" dot={false}>{socio.nombre_categoria} · {money(socio.cuota_mensual)}/mes</Pill>
             {socio.tiene_cuenta
               ? <Pill tone="success" dot={false}><MobileOutlined /> Usa la app</Pill>
@@ -521,7 +526,15 @@ export default function SocioFicha() {
             <Form.Item name="lugar_nacimiento" label="Lugar de nacimiento"><Input maxLength={100} placeholder="Portoviejo" /></Form.Item>
             <Form.Item name="direccion" label="Dirección" style={{ gridColumn: '1 / -1' }}><Input /></Form.Item>
             <Form.Item name="estado_actividad" label="Estado" extra="Solo a los socios activos se les generan cuotas.">
-              <Select options={[{ value: 'Activo' }, { value: 'Inactivo' }, { value: 'Retirado' }]} />
+              <Select options={[{ value: 'Activo' }, { value: 'Inactivo' }, { value: 'Retirado' }, { value: 'Fallecido' }]} />
+            </Form.Item>
+            <Form.Item noStyle shouldUpdate={(a, b) => a.estado_actividad !== b.estado_actividad}>
+              {({ getFieldValue }) => getFieldValue('estado_actividad') === 'Fallecido' && (
+                <Form.Item name="fecha_fallecimiento" label="Fecha de fallecimiento"
+                  extra="Su cuenta de la app se desactiva. Su Nº de socio no se le asigna a nadie más.">
+                  <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
+                </Form.Item>
+              )}
             </Form.Item>
           </div>
         </Form>

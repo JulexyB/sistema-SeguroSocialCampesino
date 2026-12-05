@@ -319,7 +319,8 @@ class SocioController extends Controller
             'fecha_nacimiento'  => 'nullable|date',
             'genero'            => 'nullable|in:Masculino,Femenino',
             'lugar_nacimiento'  => 'nullable|string|max:100',
-            'estado_actividad'  => 'nullable|in:Activo,Inactivo,Retirado',
+            'estado_actividad'  => 'nullable|in:Activo,Inactivo,Retirado,Fallecido',
+            'fecha_fallecimiento' => 'nullable|date|before_or_equal:today',
             'numero_socio'      => 'sometimes|required|integer|min:1|max:999999|unique:socios,numero_socio,' . $socio->id,
             'numero_afiliacion' => ['nullable', 'regex:/^\d{1,20}$/', 'unique:socios,numero_afiliacion,' . $socio->id],
         ], [
@@ -331,9 +332,20 @@ class SocioController extends Controller
         $campos = $request->only([
             'cedula', 'nombres_completos', 'telefono', 'direccion', 'correo_personal',
             'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'estado_actividad', 'numero_socio', 'numero_afiliacion',
+            'fecha_fallecimiento',
         ]);
+        // La fecha de fallecimiento solo tiene sentido con ese estado
+        $estadoFinal = $campos['estado_actividad'] ?? $socio->estado_actividad;
+        if ($estadoFinal !== 'Fallecido' && ($socio->fecha_fallecimiento || array_key_exists('fecha_fallecimiento', $campos))) {
+            $campos['fecha_fallecimiento'] = null;
+        }
         $antes = array_map(fn($v) => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v, $socio->only(array_keys($campos)));
         $socio->update($campos);
+
+        // Un socio fallecido ya no puede entrar a la app (su Nº de socio sigue siendo suyo)
+        if ($estadoFinal === 'Fallecido' && $socio->usuario?->estado_activo) {
+            $socio->usuario->update(['estado_activo' => false]);
+        }
 
         if ($cambios = Auditoria::cambios($antes, $campos)) {
             $accion = isset($cambios['estado_actividad']) ? "Estado cambiado a {$campos['estado_actividad']}" : 'Datos editados';

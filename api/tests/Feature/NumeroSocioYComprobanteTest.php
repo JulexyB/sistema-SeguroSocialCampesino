@@ -33,6 +33,31 @@ class NumeroSocioYComprobanteTest extends TestCase
         $this->como($this->secretaria())->getJson('/api/socios/siguiente-numero')->assertOk()->assertJsonPath('numero_socio', 294);
     }
 
+    public function test_un_socio_fallecido_conserva_su_numero_y_pierde_el_acceso(): void
+    {
+        $socio = $this->crearSocio('Comuneros', ['numero_socio' => 40]);
+        $cuenta = $this->cuentaDeSocio($socio);
+        $secre = $this->secretaria();
+
+        $this->como($secre)->putJson("/api/socios/{$socio->id}", ['estado_actividad' => 'Fallecido', 'fecha_fallecimiento' => now()->addDay()->toDateString()])
+            ->assertStatus(422); // no puede ser una fecha futura
+        $this->como($secre)->putJson("/api/socios/{$socio->id}", ['estado_actividad' => 'Fallecido', 'fecha_fallecimiento' => '2026-11-30'])->assertOk();
+
+        $socio->refresh();
+        $this->assertSame(['Fallecido', '2026-11-30'], [$socio->estado_actividad, $socio->fecha_fallecimiento->toDateString()]);
+        $this->assertFalse($cuenta->fresh()->estado_activo);
+        $this->como($this->directiva())->patchJson("/api/usuarios/{$cuenta->id}/estado")->assertStatus(400);
+
+        // Ya no se le generan cuotas y su número no pasa a nadie
+        $periodo = $this->periodoConCuotas(12, 2026);
+        $this->assertFalse(\App\Models\CuotaMensual::where('id_socio', $socio->id)->where('id_periodo', $periodo->id)->exists());
+        $this->registrar(['numero_socio' => 40])->assertStatus(422);
+
+        // Si fue un error se corrige, y la fecha se borra
+        $this->como($secre)->putJson("/api/socios/{$socio->id}", ['estado_actividad' => 'Activo'])->assertOk();
+        $this->assertNull($socio->fresh()->fecha_fallecimiento);
+    }
+
     public function test_el_numero_de_afiliacion_es_unico_y_solo_numeros(): void
     {
         $id = $this->registrar(['numero_afiliacion' => '1600682'])->assertCreated()->json('id_socio');

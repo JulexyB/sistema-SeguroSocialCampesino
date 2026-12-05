@@ -42,7 +42,7 @@ export function StatGrid({ children, min }) {
 
 const estadoTone = {
   Pendiente: 'warning', Parcial: 'primary', Pagado: 'success', Mora: 'danger',
-  Activo: 'success', Inactivo: 'warning', Retirado: 'danger', Anulado: 'danger',
+  Activo: 'success', Inactivo: 'warning', Retirado: 'danger', Fallecido: 'neutral', Anulado: 'danger',
   Recordatorio: 'primary', Informacion: 'success',
   Directiva: 'violet', Secretaria: 'primary', Socio: 'success',
   vencida: 'danger', critica: 'warning', proxima: 'primary', normal: 'neutral',

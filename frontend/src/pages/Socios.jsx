@@ -202,6 +202,7 @@ export default function Socios() {
             { label: 'Activos', value: 'Activo' },
             { label: 'Inactivos', value: 'Inactivo' },
             { label: 'Retirados', value: 'Retirado' },
+            { label: 'Fallecidos', value: 'Fallecido' },
             { label: 'Todos', value: 'Todos' },
           ]}
         />

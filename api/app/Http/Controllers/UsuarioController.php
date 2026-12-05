@@ -65,6 +65,9 @@ class UsuarioController extends Controller
             if ($existe) {
                 return response()->json(['mensaje' => 'Este socio ya tiene un usuario asignado'], 409);
             }
+            if (Socio::where('id', $request->id_socio)->value('estado_actividad') === 'Fallecido') {
+                return response()->json(['mensaje' => 'No se puede crear una cuenta para un socio fallecido'], 400);
+            }
         }
 
         $usuario = Usuario::create([
@@ -89,6 +92,9 @@ class UsuarioController extends Controller
         }
         if ($usuario->id === $request->usuario->id && $usuario->estado_activo) {
             return response()->json(['mensaje' => 'No puedes desactivar tu propia cuenta'], 400);
+        }
+        if (!$usuario->estado_activo && $usuario->socio?->estado_actividad === 'Fallecido') {
+            return response()->json(['mensaje' => 'El socio está registrado como fallecido; su cuenta no se puede activar'], 400);
         }
         $usuario->update(['estado_activo' => !$usuario->estado_activo]);
         Auditoria::registrar('Usuarios', $usuario->estado_activo ? 'Usuario activado' : 'Usuario desactivado', $usuario->correo, $usuario->id);

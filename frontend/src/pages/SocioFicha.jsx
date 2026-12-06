@@ -343,9 +343,8 @@ export default function SocioFicha() {
           title="Falta confirmar la categoría de este socio"
           description={<>
             <div style={{ marginBottom: 10 }}>
-              Vino del padrón, que no distingue a los comuneros de los que además tienen el seguro.
-              Mientras no se confirme, <b>no se le generan cuotas</b>. Elige la que corresponde
-              (por ejemplo, según lo que paga: $2,00 o $5,75):
+              Vino de la hoja del padrón donde están quienes pagan $2,00 (Comuneros) y $1,75 (jubilados).
+              Mientras no se confirme, <b>no se le generan cuotas</b>. Elige la que corresponde según lo que paga:
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {categorias.filter((c) => c.estado_activo !== false).map((c) => (

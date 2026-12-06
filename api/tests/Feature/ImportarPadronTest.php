@@ -4,12 +4,17 @@ namespace Tests\Feature;
 
 use App\Models\CategoriaSocio;
 use App\Models\CuotaMensual;
+use App\Models\HistorialCategoria;
 use App\Models\Socio;
 use App\Support\CicloCuotas;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
-/** Importación del padrón físico ("Cuadro de control de aportes"): activos + jubilados, sin cédula. */
+/**
+ * Importación del padrón físico ("Cuadro de control de aportes"), sin cédula.
+ * Según la Directiva: la hoja de activos es de quienes pagan $5,75 (Comuneros y Seguridad Social);
+ * la otra hoja mezcla a quienes pagan $2 y $1,75. Letras: J/J.P. jubilado, E egresado, R.I./RETIRADO, F/FALLECIDO.
+ */
 class ImportarPadronTest extends TestCase
 {
     private function padron(): UploadedFile
@@ -27,12 +32,14 @@ class ImportarPadronTest extends TestCase
                 $fila(4, 'PICO MACIAS TEOBALDO SANTIAGO', 868029, 'FALLECIDO'),
                 $fila(4, 'ZAMBRANO CEDEÑO MANUEL HUMBERTO', 866747),   // N° repetido (error del padrón)
                 $fila(5, 'MERA MERO JOSE PLUTARCO', 1454783),          // encuesta repetida
-                [6], [7],                                              // filas en blanco reservadas
+                $fila(6, 'PEREZ PEREZ JUAN', 900001, 'E 2016/12/20'),   // egresado: lo sacaron
+                $fila(7, 'LOPEZ LOPEZ ANA', 900002, 'J.P.'),            // jubilado que no está en la otra hoja
+                [8], [9],                                              // filas en blanco reservadas
             ],
             'Jubilados 2027' => [
                 ['CUADRO DE CONTROL DE PAGOS DE APORTES – JUBILADOS 2027'], [], [],
                 $titulos('N° DE CARPETA'),
-                $fila(1, 'AGUAYO CEDEÑO EDUARDO ENRIQUE', 16),          // pasó de activos a jubilados
+                $fila(1, 'AGUAYO CEDEÑO EDUARDO ENRIQUE', 16),          // pasó de activos a esta hoja
                 $fila(2, 'BRIONES BRIONES SIMON BOLIVAR', 3, 'RETIRADO'),
             ],
         ], 'Control de aportes 2027.xlsx');
@@ -49,26 +56,32 @@ class ImportarPadronTest extends TestCase
         $carlos = $this->crearSocio('Comuneros', ['nombres_completos' => 'Macías Gilses Carlos Geovanny']);
 
         $r = $this->enviar()->assertOk()->assertJsonPath('formato', 'padron');
-        $r->assertJsonPath('resumen.nuevos', 6)->assertJsonPath('resumen.existentes', 1)
-            ->assertJsonPath('resumen.unidos', 1)->assertJsonPath('resumen.por_confirmar', 4)->assertJsonPath('resumen.jubilados', 2);
+        $r->assertJsonPath('resumen.nuevos', 8)->assertJsonPath('resumen.existentes', 1)
+            ->assertJsonPath('resumen.unidos', 1)->assertJsonPath('resumen.por_confirmar', 3)->assertJsonPath('resumen.jubilados', 2)
+            ->assertJsonPath('resumen.cuota_575', 3);
         $this->assertSame(1, Socio::count()); // solo revisó
 
-        $this->enviar(['confirmar' => 1])->assertCreated()->assertJsonPath('importados', 6)->assertJsonPath('completados', 1);
+        $this->enviar(['confirmar' => 1])->assertCreated()->assertJsonPath('importados', 8)->assertJsonPath('completados', 1);
+        $cys = CategoriaSocio::where('nombre_categoria', 'Comuneros y Seguridad Social')->value('id');
 
-        // Activo que pasó a jubilado: una sola persona con los dos números
+        // Hoja de activos: pagan $5,75
+        $oscar = Socio::where('numero_socio', 2)->sole();
+        $this->assertSame($cys, $oscar->id_categoria_actual);
+        $this->assertFalse($oscar->categoria_por_confirmar);
+        $this->assertNull($oscar->cedula);
+
+        // Pasó a la otra hoja: una sola persona con los dos números, categoría por confirmar ($2 o $1,75)
         $eduardo = Socio::where('nombres_completos', 'AGUAYO CEDEÑO EDUARDO ENRIQUE')->sole();
         $this->assertSame([1, '794404', 1, '16'], [$eduardo->numero_socio, $eduardo->numero_afiliacion, $eduardo->numero_jubilado, $eduardo->numero_carpeta]);
-        $this->assertSame('Jubilado - Seguro Social Campesino', $eduardo->categoria->nombre_categoria);
-        $this->assertFalse($eduardo->categoria_por_confirmar);
-        $this->assertNull($eduardo->cedula);
+        $this->assertTrue($eduardo->categoria_por_confirmar);
+        $this->assertTrue(Socio::where('numero_socio', 7)->value('categoria_por_confirmar')); // J.P. sin estar en la otra hoja
 
-        // Activo sin más datos: categoría por confirmar
-        $oscar = Socio::where('numero_socio', 2)->sole();
-        $this->assertTrue($oscar->categoria_por_confirmar);
-
-        // Observación tal cual y estados claros
+        // Letras de la observación
         $this->assertSame('Fallecido', Socio::where('numero_socio', 4)->value('estado_actividad'));
+        $this->assertSame('Retirado', Socio::where('numero_socio', 6)->value('estado_actividad'));   // E: lo sacaron
+        $this->assertSame('E 2016/12/20', Socio::where('numero_socio', 6)->value('observacion'));     // queda escrito tal cual
         $this->assertSame('Retirado', Socio::where('numero_jubilado', 2)->value('estado_actividad'));
+        $this->assertSame('Activo', $eduardo->estado_actividad);
         $this->assertNull(Socio::where('nombres_completos', 'ZAMBRANO CEDEÑO MANUEL HUMBERTO')->value('numero_socio')); // N° repetido
         $this->assertNull(Socio::where('nombres_completos', 'MERA MERO JOSE PLUTARCO')->value('numero_afiliacion'));    // encuesta repetida
 
@@ -77,40 +90,42 @@ class ImportarPadronTest extends TestCase
         $this->assertSame('Macías Gilses Carlos Geovanny', $carlos->nombres_completos); // no se reemplaza lo registrado
 
         // Subirlo otra vez no duplica a nadie
-        $this->enviar()->assertOk()->assertJsonPath('resumen.nuevos', 0)->assertJsonPath('resumen.existentes', 7);
+        $this->enviar()->assertOk()->assertJsonPath('resumen.nuevos', 0)->assertJsonPath('resumen.existentes', 9);
     }
 
-    public function test_sin_categoria_confirmada_no_se_generan_cuotas(): void
+    public function test_cuotas_de_5_75_para_activos_y_nada_hasta_confirmar_a_los_demas(): void
     {
         $this->enviar(['confirmar' => 1])->assertCreated();
         $oscar = Socio::where('numero_socio', 2)->sole();
+        $eduardo = Socio::where('numero_jubilado', 1)->sole();
 
         $periodo = $this->periodoConCuotas(3, 2027);
-        $this->assertFalse(CuotaMensual::where('id_socio', $oscar->id)->exists());
-        $this->assertTrue(CuotaMensual::where('id_socio', Socio::where('numero_socio', 1)->value('id'))->exists()); // jubilado sí
+        $this->assertSame('5.75', CuotaMensual::where('id_socio', $oscar->id)->sole()->monto_generado);
+        $this->assertFalse(CuotaMensual::where('id_socio', $eduardo->id)->exists());
+        $this->assertFalse(CuotaMensual::where('id_socio', Socio::where('numero_socio', 6)->value('id'))->exists()); // egresado
 
-        // Se confirma: desde ahí se le genera su cuota
-        $cys = CategoriaSocio::where('nombre_categoria', 'Comuneros y Seguridad Social')->value('id');
-        $this->como($this->secretaria())->patchJson("/api/socios/{$oscar->id}/confirmar-categoria", ['id_categoria' => $cys])->assertOk();
-        $this->assertFalse($oscar->fresh()->categoria_por_confirmar);
-        $this->assertSame($cys, \App\Models\HistorialCategoria::where('id_socio', $oscar->id)->sole()->id_categoria);
+        // Se confirma como jubilado: desde ahí se le genera su cuota de $1,75
+        $jub = CategoriaSocio::where('nombre_categoria', 'Jubilado - Seguro Social Campesino')->value('id');
+        $this->como($this->secretaria())->patchJson("/api/socios/{$eduardo->id}/confirmar-categoria", ['id_categoria' => $jub])->assertOk();
+        $this->assertFalse($eduardo->fresh()->categoria_por_confirmar);
+        $this->assertSame($jub, HistorialCategoria::where('id_socio', $eduardo->id)->sole()->id_categoria);
 
         CicloCuotas::generarCuotas($periodo);
-        $this->assertSame('5.75', CuotaMensual::where('id_socio', $oscar->id)->sole()->monto_generado);
+        $this->assertSame('1.75', CuotaMensual::where('id_socio', $eduardo->id)->sole()->monto_generado);
     }
 
     public function test_un_socio_sin_cedula_tiene_ficha_y_recibo(): void
     {
         $this->enviar(['confirmar' => 1])->assertCreated();
-        $eduardo = Socio::where('numero_jubilado', 1)->sole();
+        $oscar = Socio::where('numero_socio', 2)->sole();
         $secre = $this->secretaria();
 
-        $this->como($secre)->getJson("/api/socios/{$eduardo->id}/ficha")->assertOk()->assertJsonPath('socio.cedula', null);
+        $this->como($secre)->getJson("/api/socios/{$oscar->id}/ficha")->assertOk()->assertJsonPath('socio.cedula', null);
         $periodo = $this->periodoConCuotas(4, 2027);
-        $id = $this->como($secre)->postJson('/api/cuotas/pagar-varias', ['ids' => [$this->cuotaDe($eduardo, $periodo)->id]])->json('id_comprobante');
+        $id = $this->como($secre)->postJson('/api/cuotas/pagar-varias', ['ids' => [$this->cuotaDe($oscar, $periodo)->id]])->json('id_comprobante');
         $this->como($secre)->get("/api/comprobantes/{$id}/pdf")->assertOk();
 
         // Se le puede registrar la cédula después en la ficha
-        $this->como($secre)->putJson("/api/socios/{$eduardo->id}", ['cedula' => '1300000001'])->assertOk();
+        $this->como($secre)->putJson("/api/socios/{$oscar->id}", ['cedula' => '1300000001'])->assertOk();
     }
 }

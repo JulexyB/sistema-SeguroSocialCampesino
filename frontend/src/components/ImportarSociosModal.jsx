@@ -68,18 +68,19 @@ function RevisionPadron({ revision, filtro, setFiltro, cargando }) {
         title="Se reconoció el padrón de la organización (Cuadro de control de aportes)"
         description={<>
           Se importa <b>tal cual</b>: el N° de cada hoja es el número del socio, y quien aparece en las dos hojas queda como
-          una sola persona con los dos números. Como el padrón no trae cédula ni distingue Comuneros de Comuneros y Seguridad Social,
-          esos socios quedan con la <b>categoría por confirmar</b> y no se les generan cuotas hasta confirmarla en su ficha.
-          La observación (E, J.P., A…) se guarda tal cual.
+          una sola persona con los dos números. La hoja de <b>activos</b> es de quienes pagan <b>$5,75</b> (Comuneros y Seguridad Social);
+          los de la <b>otra hoja</b> pagan $2 o $1,75 y quedan con la <b>categoría por confirmar</b> (sin cuotas) hasta confirmarla en su ficha.
+          Letras de la observación: <b>F</b> fallecido, <b>E</b> egresado y <b>R</b> retirado (se registran como retirados), <b>J.P.</b> jubilado.
+          La observación se guarda tal cual.
         </>} />
       <StatGrid min={170}>
         <StatCard label="Socios nuevos" value={r.nuevos} icon={<CheckCircleOutlined />} tone="success"
-          hint={`${r.jubilados} jubilados · ${r.por_confirmar} por confirmar`} />
+          hint={`${r.cuota_575 ?? 0} activos de $5,75 · ${r.por_confirmar} por confirmar`} />
         <StatCard label="Ya registrados" value={r.existentes} icon={<UserSwitchOutlined />} tone="neutral"
           hint={r.por_completar ? `Se completan los números de ${r.por_completar}` : 'Sin cambios'} />
-        <StatCard label="En las dos hojas" value={r.unidos} icon={<TeamOutlined />} tone="primary" hint="Pasaron a jubilados: una sola persona" />
+        <StatCard label="En las dos hojas" value={r.unidos} icon={<TeamOutlined />} tone="primary" hint="Una sola persona con los dos números" />
         <StatCard label="Fallecidos / retirados" value={`${r.fallecidos} / ${r.retirados}`} icon={<ExclamationCircleOutlined />} tone="neutral"
-          hint="Según la observación del padrón" />
+          hint="Retirados incluye a los egresados (E)" />
       </StatGrid>
       <div style={{ color: colors.textMuted, fontSize: 13, margin: '10px 0' }}>
         Hojas: {revision.hojas.map((h) => `${h.nombre} (${h.socios} ${h.tipo === 'jubilados' ? 'jubilados' : 'socios'})`).join(' · ')}

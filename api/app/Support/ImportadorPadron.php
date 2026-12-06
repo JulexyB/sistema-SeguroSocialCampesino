@@ -103,7 +103,10 @@ class ImportadorPadron
         // 2) Cada persona se compara con los socios ya registrados
         $categorias = CategoriaSocio::where('estado_activo', true)->orderBy('cuota_mensual')->get();
         $catJubilado = $categorias->first(fn($c) => str_contains(ImportadorSocios::normalizar($c->nombre_categoria), 'jubilad'));
-        $catProvisional = $categorias->first(fn($c) => $c->id !== $catJubilado?->id);
+        // La hoja de activos es de quienes pagan $5,75 (Comuneros y Seguridad Social)
+        $catSeguro = $categorias->first(fn($c) => str_contains($n = ImportadorSocios::normalizar($c->nombre_categoria), 'comuner') && str_contains($n, 'segur'));
+        // La otra hoja mezcla a quienes pagan $2 (Comuneros) y $1,75 (jubilados): queda por confirmar
+        $catProvisional = $catJubilado ?? $categorias->first();
 
         $existentes = Socio::with('categoria')->get();
         $porNumero = $existentes->whereNotNull('numero_socio')->keyBy('numero_socio');
@@ -124,7 +127,13 @@ class ImportadorPadron
                 'numero_carpeta'    => $j['codigo'] ?? null,
                 'observacion'       => self::unirObservaciones($a['observacion'] ?? null, $j['observacion'] ?? null),
             ];
-            $estado = self::estadoDe($datos['observacion']);
+            // La observación de la hoja de jubilados es la más reciente; si no está ahí, vale la de activos
+            $codigoA = self::codigo($a['observacion'] ?? null);
+            $codigoJ = self::codigo($j['observacion'] ?? null);
+            $estado = self::estadoDe($j ? $codigoJ : $codigoA);
+            if (!$j && $codigoA === 'A') {
+                $avisos[] = 'Tiene la letra "A" en la observación, cuyo significado aún no está confirmado: se registra como activo';
+            }
 
             // ¿Ya registrado? Primero por número, luego por nombre
             $socio = ($datos['numero_socio'] !== null ? $porNumero->get($datos['numero_socio']) : null)
@@ -161,8 +170,10 @@ class ImportadorPadron
                     fn($v, $campo) => $v !== null && ($socio->{$campo} === null || $socio->{$campo} === ''),
                     ARRAY_FILTER_USE_BOTH,
                 ));
-                if ($j && $catJubilado && $socio->id_categoria_actual !== $catJubilado->id) {
-                    $avisos[] = "En el padrón está como jubilado, pero en el sistema tiene la categoría {$socio->categoria?->nombre_categoria}: cámbiala en su ficha si corresponde";
+                if ($j && $catSeguro && $socio->id_categoria_actual === $catSeguro->id) {
+                    $avisos[] = "Está en la hoja de quienes pagan \$2 o \$1,75, pero en el sistema tiene la categoría {$socio->categoria?->nombre_categoria}: cámbiala en su ficha si corresponde";
+                } elseif (!$j && $catSeguro && $socio->id_categoria_actual !== $catSeguro->id && $estado === 'Activo' && $codigoA !== 'jubilado') {
+                    $avisos[] = "Está en la hoja de quienes pagan \$5,75, pero en el sistema tiene la categoría {$socio->categoria?->nombre_categoria}: cámbiala en su ficha si corresponde";
                 }
                 if ($estado !== 'Activo' && $socio->estado_actividad !== $estado) {
                     $avisos[] = "En el padrón figura como {$estado}; en el sistema está {$socio->estado_actividad}: cámbialo en su ficha si corresponde";
@@ -171,10 +182,16 @@ class ImportadorPadron
                 continue;
             }
 
-            $categoria = $j ? $catJubilado : $catProvisional;
+            // Categoría: la hoja de activos paga $5,75; la otra hoja ($2 o $1,75) queda por confirmar,
+            // igual que quien figura como jubilado en activos pero no aparece en la otra hoja
+            $porConfirmar = $j !== null || $codigoA === 'jubilado';
+            if (!$j && $codigoA === 'jubilado') {
+                $avisos[] = 'En activos figura como jubilado (J.P.), pero no aparece en la hoja de jubilados: confirma su categoría';
+            }
+            $categoria = $porConfirmar ? $catProvisional : $catSeguro;
             $datos['id_categoria'] = $categoria?->id;
-            $datos['categoria'] = $j ? $categoria?->nombre_categoria : 'Por confirmar';
-            $datos['categoria_por_confirmar'] = !$j;
+            $datos['categoria'] = $porConfirmar ? 'Por confirmar' : $categoria?->nombre_categoria;
+            $datos['categoria_por_confirmar'] = $porConfirmar;
             if (!$categoria) {
                 $avisos[] = 'No hay una categoría disponible para registrarlo';
                 $resultado[] = self::fila('error', $a, $j, $datos, $estado, null, $avisos);
@@ -198,6 +215,7 @@ class ImportadorPadron
                 'por_confirmar' => $c->where('estado', 'nuevo')->filter(fn($f) => $f['datos']['categoria_por_confirmar'] ?? false)->count(),
                 'fallecidos'    => $c->where('estado', 'nuevo')->where('estado_actividad', 'Fallecido')->count(),
                 'retirados'     => $c->where('estado', 'nuevo')->where('estado_actividad', 'Retirado')->count(),
+                'cuota_575'     => $c->where('estado', 'nuevo')->where('estado_actividad', 'Activo')->filter(fn($f) => !($f['datos']['categoria_por_confirmar'] ?? true))->count(),
                 'con_avisos'    => $c->filter(fn($f) => $f['avisos'])->count(),
             ],
             'filas' => $resultado,
@@ -357,14 +375,32 @@ class ImportadorPadron
         return $partes ? mb_substr(implode(' · ', $partes), 0, 255) : null;
     }
 
-    /** Solo FALLECIDO/A y RETIRADO/A tienen un significado claro; las demás letras se guardan como texto */
-    private static function estadoDe(?string $observacion): string
+    /**
+     * Significado de la observación, según la Directiva:
+     *   F / FALLECIDO → fallecido · RETIRADO / R.I. → retirado · E / EGRESADO → egresado (lo sacaron)
+     *   J / J.P. → jubilado · A → aún sin confirmar. Las fechas solas no cambian nada.
+     */
+    private static function codigo(?string $observacion): ?string
     {
-        $n = mb_strtoupper((string) $observacion);
+        $n = mb_strtoupper(trim((string) $observacion));
+        if ($n === '') return null;
         return match (true) {
-            (bool) preg_match('/FALLECID/u', $n) => 'Fallecido',
-            (bool) preg_match('/RETIRAD/u', $n)  => 'Retirado',
-            default => 'Activo',
+            (bool) preg_match('/FALLEC|^F\b/u', $n)              => 'fallecido',
+            (bool) preg_match('/RETIRAD|R\.\s?I\b|^R\b|^R\./u', $n) => 'retirado',
+            (bool) preg_match('/EGRESAD|^E\b|^E\./u', $n)        => 'egresado',
+            (bool) preg_match('/JUBILAD|J\.?\s?P|^J\b|^J\./u', $n) => 'jubilado',
+            (bool) preg_match('/^A\b|^A\./u', $n)                => 'A',
+            default => null,
+        };
+    }
+
+    /** Fallecido y retirado se registran así; a quien egresó (lo sacaron) se lo registra como retirado */
+    private static function estadoDe(?string $codigo): string
+    {
+        return match ($codigo) {
+            'fallecido'             => 'Fallecido',
+            'retirado', 'egresado'  => 'Retirado',
+            default                 => 'Activo',
         };
     }
 

@@ -87,7 +87,7 @@ export default function SocioFicha() {
   const delAnio = Object.fromEntries(cuotas.filter((c) => c.anio === anio).map((c) => [c.mes, c]));
 
   // Datos personales opcionales que aún no se han registrado
-  const faltantes = ['telefono', 'correo_personal', 'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'direccion']
+  const faltantes = ['telefono', 'correo_personal', 'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'direccion', 'fecha_ingreso']
     .filter((k) => !socio[k]).length;
 
   // ── Acciones ───────────────────────────────────────────────────────────
@@ -95,6 +95,7 @@ export default function SocioFicha() {
     formEditar.setFieldsValue({
       ...socio,
       fecha_nacimiento: socio.fecha_nacimiento ? dayjs(socio.fecha_nacimiento) : null,
+      fecha_ingreso: socio.fecha_ingreso ? dayjs(socio.fecha_ingreso) : null,
       fecha_fallecimiento: socio.fecha_fallecimiento ? dayjs(socio.fecha_fallecimiento) : null,
     });
     setModal('editar');
@@ -113,6 +114,7 @@ export default function SocioFicha() {
         numero_carpeta: v.numero_carpeta?.trim() || null,
         observacion: v.observacion?.trim() || null,
         fecha_nacimiento: v.fecha_nacimiento?.format('YYYY-MM-DD') || null,
+        fecha_ingreso: v.fecha_ingreso?.format('YYYY-MM-DD') || null,
         fecha_fallecimiento: v.estado_actividad === 'Fallecido' ? (v.fecha_fallecimiento?.format('YYYY-MM-DD') || null) : null,
         genero: v.genero || null,
         lugar_nacimiento: v.lugar_nacimiento?.trim() || null,
@@ -577,6 +579,9 @@ export default function SocioFicha() {
             <Form.Item name="telefono" label="Celular"><Input placeholder="0991234567" /></Form.Item>
             <Form.Item name="correo_personal" label="Correo" rules={[{ type: 'email', message: 'Correo no válido' }]}><Input /></Form.Item>
             <Form.Item name="fecha_nacimiento" label="Fecha de nacimiento"><DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item>
+            <Form.Item name="fecha_ingreso" label="Fecha de ingreso" extra="Pregúntasela al socio; si no la sabe, déjala en blanco.">
+              <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs(), 'day')} />
+            </Form.Item>
             <Form.Item name="genero" label="Género"><Select allowClear placeholder="Seleccionar" options={[{ value: 'Masculino' }, { value: 'Femenino' }]} /></Form.Item>
             <Form.Item name="lugar_nacimiento" label="Lugar de nacimiento"><Input maxLength={100} placeholder="Portoviejo" /></Form.Item>
             <Form.Item name="direccion" label="Dirección" style={{ gridColumn: '1 / -1' }}><Input /></Form.Item>

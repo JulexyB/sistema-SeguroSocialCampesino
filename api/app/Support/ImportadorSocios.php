@@ -35,6 +35,7 @@ class ImportadorSocios
     public const COMPLETABLES = [
         'telefono' => 'Teléfono', 'direccion' => 'Dirección', 'correo_personal' => 'Correo',
         'fecha_nacimiento' => 'Fecha de nacimiento', 'genero' => 'Género', 'lugar_nacimiento' => 'Lugar de nacimiento',
+        'fecha_ingreso' => 'Fecha de ingreso',
     ];
 
     private const MESES = [
@@ -55,7 +56,7 @@ class ImportadorSocios
     ) {
         $this->categorias = CategoriaSocio::where('estado_activo', true)->orderBy('id')->get()
             ->keyBy(fn($c) => self::normalizar($c->nombre_categoria))->all();
-        $this->fechaIngresoDefecto ??= now()->toDateString();
+        // Sin fecha de ingreso en el archivo ni elegida: queda en blanco para que la secretaria la complete
     }
 
     /** Revisa todas las hojas sin guardar nada */
@@ -102,7 +103,9 @@ class ImportadorSocios
                         $fila['avisos'] = ['Ya está registrado como ' . $registrado->nombres_completos];
                         $fila['id_socio'] = $registrado->id;
                         $fila['completar'] = array_keys(array_filter(self::COMPLETABLES, fn($n, $campo) =>
-                            ($registrado->{$campo} === null || $registrado->{$campo} === '') && $fila['datos'][$campo] !== null,
+                            ($registrado->{$campo} === null || $registrado->{$campo} === '') && $fila['datos'][$campo] !== null
+                            // la fecha de ingreso solo se completa si viene en el archivo (no la elegida "por defecto")
+                            && ($campo !== 'fecha_ingreso' || $fila['ingreso_del_archivo']),
                             ARRAY_FILTER_USE_BOTH));
                         if ($fila['completar']) {
                             $fila['avisos'][] = 'Le faltan datos que están en el archivo: '
@@ -209,7 +212,7 @@ class ImportadorSocios
                 HistorialCategoria::create([
                     'id_socio'      => $socio->id,
                     'id_categoria'  => $d['id_categoria'],
-                    'fecha_inicio'  => $d['fecha_ingreso'],
+                    'fecha_inicio'  => $d['fecha_ingreso'] ?? now()->toDateString(),
                     'motivo_cambio' => 'Ingreso inicial del socio (importado desde Excel)',
                 ]);
                 $creados++;
@@ -370,12 +373,15 @@ class ImportadorSocios
             }
         }
         $ingreso = $this->fechaIngresoDefecto;
+        $ingresoDelArchivo = false;
         if (($t = $valor('fecha_ingreso')) !== '') {
             $f = self::fecha($t);
             if ($f && $f <= now()->toDateString() && $f >= '1950-01-01') {
                 $ingreso = $f;
+                $ingresoDelArchivo = true;
             } else {
-                $avisos[] = "Fecha de ingreso no válida ({$t}): se usa " . Carbon::parse($ingreso)->format('d/m/Y');
+                $avisos[] = "Fecha de ingreso no válida ({$t}): "
+                    . ($ingreso ? 'se usa ' . Carbon::parse($ingreso)->format('d/m/Y') : 'se deja en blanco');
             }
         }
 
@@ -402,6 +408,7 @@ class ImportadorSocios
             'estado'    => $problemas ? 'error' : 'nuevo',
             'problemas' => $problemas,
             'avisos'    => $avisos,
+            'ingreso_del_archivo' => $ingresoDelArchivo,
             'datos'     => [
                 'cedula'            => $cedula ?: $valor('cedula'),
                 'nombres_completos' => $nombre,

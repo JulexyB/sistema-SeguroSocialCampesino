@@ -279,9 +279,9 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
                 </Form.Item>
               </Col>
               <Col xs={24} sm={10}>
-                <Form.Item label="Fecha de ingreso si falta" extra="Opcional. Si se deja vacío: hoy.">
+                <Form.Item label="Fecha de ingreso si falta" extra="Opcional. Si se deja vacío, queda en blanco para completarla después.">
                   <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" value={fechaDefecto} onChange={setFechaDefecto}
-                    disabledDate={(d) => d && d.isAfter(dayjs(), 'day')} placeholder="Hoy" />
+                    disabledDate={(d) => d && d.isAfter(dayjs(), 'day')} placeholder="En blanco" />
                 </Form.Item>
               </Col>
             </Row>
@@ -354,7 +354,7 @@ export default function ImportarSociosModal({ open, onClose, onImportados, categ
                   ? 'Elige arriba la categoría de las hojas marcadas en rojo. '
                   : 'Vuelve atrás y elige una categoría para asignar a todos, o agrega la columna en el Excel. ')}
                 {revision.columnas.faltantes.some((c) => c !== 'Categoría') && 'Los demás datos quedan en blanco y se completan después en la ficha de cada socio'}
-                {revision.columnas.faltantes.includes('Fecha de ingreso') && ` (como fecha de ingreso se usa ${fechaDefecto ? fechaDefecto.format('DD/MM/YYYY') : 'la de hoy'})`}
+                {revision.columnas.faltantes.includes('Fecha de ingreso') && (fechaDefecto ? ` (como fecha de ingreso se usa ${fechaDefecto.format('DD/MM/YYYY')})` : ' (la fecha de ingreso queda en blanco)')}
                 {revision.columnas.faltantes.some((c) => c !== 'Categoría') && '.'}
               </>} />
           )}

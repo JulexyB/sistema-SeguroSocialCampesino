@@ -178,7 +178,7 @@ class SocioController extends Controller
             'cedula'              => 'required|string|size:10|unique:socios',
             'nombres_completos'   => 'required|string|max:150',
             'id_categoria_actual' => 'required|exists:categoria_socios,id',
-            'fecha_ingreso'       => 'required|date',
+            'fecha_ingreso'       => 'nullable|date|before_or_equal:today', // se completa cuando el socio la dé
             'telefono'            => 'nullable|string|max:15',
             'direccion'           => 'nullable|string|max:250',
             'correo_personal'     => 'nullable|email|max:150',
@@ -205,7 +205,7 @@ class SocioController extends Controller
             HistorialCategoria::create([
                 'id_socio'      => $socio->id,
                 'id_categoria'  => $request->id_categoria_actual,
-                'fecha_inicio'  => $request->fecha_ingreso,
+                'fecha_inicio'  => $request->fecha_ingreso ?: now()->toDateString(),
                 'motivo_cambio' => 'Ingreso inicial del socio',
             ]);
 
@@ -375,6 +375,7 @@ class SocioController extends Controller
             'direccion'         => 'nullable|string|max:250',
             'correo_personal'   => 'nullable|email|max:150',
             'fecha_nacimiento'  => 'nullable|date',
+            'fecha_ingreso'     => 'nullable|date|before_or_equal:today',
             'genero'            => 'nullable|in:Masculino,Femenino',
             'lugar_nacimiento'  => 'nullable|string|max:100',
             'estado_actividad'  => 'nullable|in:Activo,Inactivo,Retirado,Fallecido',
@@ -390,7 +391,7 @@ class SocioController extends Controller
         $campos = $request->only([
             'cedula', 'nombres_completos', 'telefono', 'direccion', 'correo_personal',
             'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'estado_actividad', 'numero_socio', 'numero_afiliacion',
-            'fecha_fallecimiento', 'numero_jubilado', 'numero_carpeta', 'observacion',
+            'fecha_fallecimiento', 'numero_jubilado', 'numero_carpeta', 'observacion', 'fecha_ingreso',
         ]);
         // La fecha de fallecimiento solo tiene sentido con ese estado
         $estadoFinal = $campos['estado_actividad'] ?? $socio->estado_actividad;

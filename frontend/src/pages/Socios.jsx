@@ -250,7 +250,7 @@ export default function Socios() {
         confirmLoading={guardando}
         width={640}
       >
-        <Form form={form} onFinish={handleSubmit} layout="vertical" style={{ marginTop: 20 }} initialValues={{ fecha_ingreso: dayjs() }}>
+        <Form form={form} onFinish={handleSubmit} layout="vertical" style={{ marginTop: 20 }}>
           <Row gutter={16}>
             <Col xs={24} sm={12}>
               <Form.Item name="numero_socio" label="Nº de socio" extra="Se sugiere el siguiente libre. Es de la persona para siempre: no se reutiliza."
@@ -305,7 +305,7 @@ export default function Socios() {
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item name="fecha_ingreso" label="Fecha de ingreso" rules={[{ required: true, message: 'Seleccione la fecha' }]}>
+              <Form.Item name="fecha_ingreso" label="Fecha de ingreso" extra="Déjala en blanco si el socio no la sabe; se completa después en su ficha.">
                 <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
               </Form.Item>
             </Col>

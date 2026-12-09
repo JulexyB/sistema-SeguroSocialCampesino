@@ -133,7 +133,8 @@ class ImportadorPadron
         foreach ($personas as ['activo' => $a, 'jubilado' => $j]) {
             $avisos = array_merge($a['avisos'] ?? [], $j['avisos'] ?? []);
             $datos = [
-                'nombres_completos' => ($a ?? $j)['nombre'],
+                // Si está en las dos hojas, queda el nombre más completo ("ALCIVAR CAMPOS EFREN" → "... EFREN EUDORO")
+                'nombres_completos' => ($a && $j && count($j['palabras']) > count($a['palabras'])) ? $j['nombre'] : ($a ?? $j)['nombre'],
                 'numero_socio'      => $a['numero'] ?? null,
                 'numero_afiliacion' => $a['codigo'] ?? null,
                 'numero_jubilado'   => $j['numero'] ?? null,

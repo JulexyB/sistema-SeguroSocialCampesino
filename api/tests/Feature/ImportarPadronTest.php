@@ -173,6 +173,22 @@ class ImportarPadronTest extends TestCase
         $this->assertFalse(CuotaMensual::where('id_socio', $ramona->id)->exists());
     }
 
+    public function test_quien_esta_en_las_dos_hojas_queda_con_el_nombre_mas_completo(): void
+    {
+        $tit = fn($c) => ['N°', 'APELLIDOS Y NOMBRES', $c, 'OBSERVACIÓN'];
+        $archivo = $this->excelHojas([
+            'Socios activos 2027' => [['CUADRO DE CONTROL DE APORTES'], $tit('N° DE ENCUESTA'),
+                [7, 'ALCIVAR CAMPOS EFREN', 811111, ''], [224, 'MACIAS GILCES CARLOS GEOVANNY', 802127, '']],
+            'Jubilados 2027' => [['CUADRO DE CONTROL DE PAGOS DE APORTES – JUBILADOS'], $tit('N° DE CARPETA'),
+                [1, 'ALCIVAR CAMPOS EFREN EUDORO', '', ''], [145, 'MACIAS GILCE CARLOS', '', '']],
+        ], 'Control de aportes.xlsx');
+        $this->como($this->secretaria())->post('/api/socios/importar', ['archivo' => $archivo, 'confirmar' => 1], ['Accept' => 'application/json'])->assertCreated();
+
+        $this->assertSame('ALCIVAR CAMPOS EFREN EUDORO', Socio::where('numero_socio', 7)->value('nombres_completos'));
+        $this->assertSame('MACIAS GILCES CARLOS GEOVANNY', Socio::where('numero_jubilado', 145)->value('nombres_completos'));
+        $this->assertSame(2, Socio::count());
+    }
+
     public function test_un_socio_sin_cedula_tiene_ficha_y_recibo(): void
     {
         $this->enviar(['confirmar' => 1])->assertCreated();

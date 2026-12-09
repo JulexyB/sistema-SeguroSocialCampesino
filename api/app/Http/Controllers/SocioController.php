@@ -31,7 +31,8 @@ class SocioController extends Controller
             ->withExists('usuario as tiene_cuenta')
             ->when($request->estado, fn($q) => $q->where('estado_actividad', $request->estado))
             ->when($request->id_categoria, fn($q) => $q->where('id_categoria_actual', $request->id_categoria))
-            ->orderBy('nombres_completos');
+            // Mismo orden que el listado físico: por Nº de socio; luego los que solo tienen Nº de jubilado; al final los sin número
+            ->orderByRaw('numero_socio IS NULL, numero_socio, numero_jubilado IS NULL, numero_jubilado, nombres_completos');
 
         return response()->json($query->get());
     }

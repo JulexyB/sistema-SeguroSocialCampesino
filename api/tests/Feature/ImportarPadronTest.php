@@ -114,6 +114,65 @@ class ImportarPadronTest extends TestCase
         $this->assertSame('1.75', CuotaMensual::where('id_socio', $eduardo->id)->sole()->monto_generado);
     }
 
+    public function test_el_valor_que_paga_segun_el_cuaderno_define_la_categoria(): void
+    {
+        $tit = ['N°', 'APELLIDOS Y NOMBRES', 'N° DE CARPETA', 'E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D', 'OBSERVACIÓN', 'VALOR QUE PAGA', 'NOTA DEL CUADERNO 2026'];
+        $f = fn($n, $nombre, $valor = '', $obs = '', $nota = '') => [$n, $nombre, '', '', '', '', '', '', '', '', '', '', '', '', '', $obs, $valor, $nota];
+        $archivo = $this->excelHojas([
+            'Jubilados 2027' => [
+                ['CUADRO DE CONTROL DE PAGOS DE APORTES – JUBILADOS 2027'], [], [], $tit,
+                $f(1, 'ALCIVAR CAMPOS EFREN EUDORO'),                                   // vacío: por confirmar
+                $f(2, 'ALCIVAR FERNANDEZ AZUCENA GUADALUPE', '1,75'),
+                $f(5, 'FERNANDEZ ZAMBRANO CARLOS ANTONIO', '2,00'),
+                $f(19, 'MACIAS ESPINOZA IRTRUDIS', '', '', 'FALLECIDA (anotado en el cuaderno)'),
+                $f(81, 'MACIAS MACIAS RAMONA', '2', 'FALLECIDA', 'Pagó solo en enero'),
+                $f(90, 'PEREZ PEREZ ANA', 'dos'),                                       // no se entiende
+            ],
+        ], 'Control de aportes con valores.xlsx');
+
+        $secre = $this->secretaria();
+        $r = $this->como($secre)->post('/api/socios/importar', ['archivo' => $archivo], ['Accept' => 'application/json'])->assertOk();
+        $r->assertJsonPath('resumen.nuevos', 6)->assertJsonPath('resumen.por_confirmar', 3)
+            ->assertJsonPath('resumen.por_categoria.Comuneros', 2)
+            ->assertJsonPath('resumen.por_categoria.Jubilado - Seguro Social Campesino', 1);
+
+        $archivo = $this->excelHojas([
+            'Jubilados 2027' => [
+                ['CUADRO DE CONTROL DE PAGOS DE APORTES – JUBILADOS 2027'], [], [], $tit,
+                $f(1, 'ALCIVAR CAMPOS EFREN EUDORO'),
+                $f(2, 'ALCIVAR FERNANDEZ AZUCENA GUADALUPE', '1,75'),
+                $f(5, 'FERNANDEZ ZAMBRANO CARLOS ANTONIO', '2,00'),
+                $f(19, 'MACIAS ESPINOZA IRTRUDIS', '', '', 'FALLECIDA (anotado en el cuaderno)'),
+                $f(81, 'MACIAS MACIAS RAMONA', '2', 'FALLECIDA', 'Pagó solo en enero'),
+                $f(90, 'PEREZ PEREZ ANA', 'dos'),
+            ],
+        ], 'Control de aportes con valores.xlsx');
+        $this->como($secre)->post('/api/socios/importar', ['archivo' => $archivo, 'confirmar' => 1], ['Accept' => 'application/json'])->assertCreated();
+
+        $com = CategoriaSocio::where('nombre_categoria', 'Comuneros')->value('id');
+        $jub = CategoriaSocio::where('nombre_categoria', 'Jubilado - Seguro Social Campesino')->value('id');
+        $carlos = Socio::where('numero_jubilado', 5)->sole();
+        $this->assertSame([$com, false], [$carlos->id_categoria_actual, $carlos->categoria_por_confirmar]);
+        $azucena = Socio::where('numero_jubilado', 2)->sole();
+        $this->assertSame([$jub, false], [$azucena->id_categoria_actual, $azucena->categoria_por_confirmar]);
+        $this->assertTrue(Socio::where('numero_jubilado', 1)->value('categoria_por_confirmar'));
+        $this->assertTrue(Socio::where('numero_jubilado', 90)->value('categoria_por_confirmar'));
+
+        // La nota del cuaderno marca el estado y se guarda en la observación
+        $irtrudis = Socio::where('numero_jubilado', 19)->sole();
+        $this->assertSame('Fallecido', $irtrudis->estado_actividad);
+        $this->assertStringContainsString('FALLECIDA (anotado en el cuaderno)', $irtrudis->observacion);
+        $ramona = Socio::where('numero_jubilado', 81)->sole();
+        $this->assertSame(['Fallecido', $com], [$ramona->estado_actividad, $ramona->id_categoria_actual]);
+
+        // Cuotas: $2 y $1,75 desde ya; nada para los que siguen por confirmar ni para los fallecidos
+        $periodo = $this->periodoConCuotas(5, 2027);
+        $this->assertSame('2.00', CuotaMensual::where('id_socio', $carlos->id)->sole()->monto_generado);
+        $this->assertSame('1.75', CuotaMensual::where('id_socio', $azucena->id)->sole()->monto_generado);
+        $this->assertFalse(CuotaMensual::where('id_socio', Socio::where('numero_jubilado', 1)->value('id'))->exists());
+        $this->assertFalse(CuotaMensual::where('id_socio', $ramona->id)->exists());
+    }
+
     public function test_un_socio_sin_cedula_tiene_ficha_y_recibo(): void
     {
         $this->enviar(['confirmar' => 1])->assertCreated();

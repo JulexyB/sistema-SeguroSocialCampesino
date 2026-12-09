@@ -65,10 +65,17 @@ class ImportadorPadron
                 }
 
                 $codigo = isset($col[$esJubilados ? 'carpeta' : 'encuesta']) ? preg_replace('/\.0+$/', '', trim($celdas[$col[$esJubilados ? 'carpeta' : 'encuesta']] ?? '')) : '';
+                $textoValor = isset($col['valor']) ? trim($celdas[$col['valor']] ?? '') : '';
+                $valor = self::valor($textoValor);
+                if ($textoValor !== '' && $valor === null) {
+                    $avisos[] = "No se entiende el valor que paga (\"{$textoValor}\"): queda por confirmar";
+                }
                 $registro = [
                     'hoja' => $nombreHoja, 'fila' => $i + 1, 'numero' => $numero, 'nombre' => $nombre,
                     'codigo' => preg_match('/^\d{1,20}$/', $codigo) ? $codigo : null,
                     'observacion' => isset($col['observacion']) ? (trim($celdas[$col['observacion']] ?? '') ?: null) : null,
+                    'nota' => isset($col['nota']) ? (trim($celdas[$col['nota']] ?? '') ?: null) : null,
+                    'valor' => $valor,
                     'avisos' => $avisos, 'palabras' => self::palabras($nombre),
                 ];
                 $esJubilados ? $jubilados[] = $registro : $activos[] = $registro;
@@ -105,8 +112,14 @@ class ImportadorPadron
         $catJubilado = $categorias->first(fn($c) => str_contains(ImportadorSocios::normalizar($c->nombre_categoria), 'jubilad'));
         // La hoja de activos es de quienes pagan $5,75 (Comuneros y Seguridad Social)
         $catSeguro = $categorias->first(fn($c) => str_contains($n = ImportadorSocios::normalizar($c->nombre_categoria), 'comuner') && str_contains($n, 'segur'));
-        // La otra hoja mezcla a quienes pagan $2 (Comuneros) y $1,75 (jubilados): queda por confirmar
+        // La otra hoja mezcla a quienes pagan $2 (Comuneros) y $1,75 (jubilados): si la columna
+        // "Valor que paga" lo indica, va a la categoría de ese valor; si está vacía, queda por confirmar
         $catProvisional = $catJubilado ?? $categorias->first();
+        $categoriaDeValor = function (?float $valor) use ($categorias) {
+            if ($valor === null) return null;
+            $conEseValor = $categorias->filter(fn($c) => abs((float) $c->cuota_mensual - $valor) < 0.001);
+            return $conEseValor->count() === 1 ? $conEseValor->first() : null;
+        };
 
         $existentes = Socio::with('categoria')->get();
         $porNumero = $existentes->whereNotNull('numero_socio')->keyBy('numero_socio');
@@ -125,11 +138,18 @@ class ImportadorPadron
                 'numero_afiliacion' => $a['codigo'] ?? null,
                 'numero_jubilado'   => $j['numero'] ?? null,
                 'numero_carpeta'    => $j['codigo'] ?? null,
-                'observacion'       => self::unirObservaciones($a['observacion'] ?? null, $j['observacion'] ?? null),
+                'observacion'       => self::unirObservaciones($a['observacion'] ?? null,
+                    implode(' · ', array_filter([$j['observacion'] ?? null, $j['nota'] ?? null])) ?: null),
             ];
-            // La observación de la hoja de jubilados es la más reciente; si no está ahí, vale la de activos
+            // La observación de la hoja de jubilados es la más reciente; si no está ahí, vale la de activos.
+            // La nota (lo anotado en el cuaderno de pagos) también cuenta: "Fallecida", "Se retira"…
             $codigoA = self::codigo($a['observacion'] ?? null);
-            $codigoJ = self::codigo($j['observacion'] ?? null);
+            $codigoJ = self::codigo($j['observacion'] ?? null) ?? self::codigo($j['nota'] ?? null);
+            $valor = $j['valor'] ?? null;
+            $catDelValor = $categoriaDeValor($valor);
+            if ($valor !== null && !$catDelValor) {
+                $avisos[] = 'Ninguna categoría tiene la cuota de $' . number_format($valor, 2, ',', '') . ': queda por confirmar';
+            }
             $estado = self::estadoDe($j ? $codigoJ : $codigoA);
             if (!$j && $codigoA === 'A') {
                 $avisos[] = 'Tiene la letra "A" en la observación, cuyo significado aún no está confirmado: se registra como activo';
@@ -170,7 +190,9 @@ class ImportadorPadron
                     fn($v, $campo) => $v !== null && ($socio->{$campo} === null || $socio->{$campo} === ''),
                     ARRAY_FILTER_USE_BOTH,
                 ));
-                if ($j && $catSeguro && $socio->id_categoria_actual === $catSeguro->id) {
+                if ($catDelValor && $socio->id_categoria_actual !== $catDelValor->id) {
+                    $avisos[] = 'En el cuaderno paga $' . number_format($valor, 2, ',', '') . " ({$catDelValor->nombre_categoria}), pero en el sistema tiene la categoría {$socio->categoria?->nombre_categoria}: cámbiala en su ficha si corresponde";
+                } elseif (!$catDelValor && $j && $catSeguro && $socio->id_categoria_actual === $catSeguro->id) {
                     $avisos[] = "Está en la hoja de quienes pagan \$2 o \$1,75, pero en el sistema tiene la categoría {$socio->categoria?->nombre_categoria}: cámbiala en su ficha si corresponde";
                 } elseif (!$j && $catSeguro && $socio->id_categoria_actual !== $catSeguro->id && $estado === 'Activo' && $codigoA !== 'jubilado') {
                     $avisos[] = "Está en la hoja de quienes pagan \$5,75, pero en el sistema tiene la categoría {$socio->categoria?->nombre_categoria}: cámbiala en su ficha si corresponde";
@@ -184,11 +206,11 @@ class ImportadorPadron
 
             // Categoría: la hoja de activos paga $5,75; la otra hoja ($2 o $1,75) queda por confirmar,
             // igual que quien figura como jubilado en activos pero no aparece en la otra hoja
-            $porConfirmar = $j !== null || $codigoA === 'jubilado';
+            $porConfirmar = ($j !== null && !$catDelValor) || (!$j && $codigoA === 'jubilado');
             if (!$j && $codigoA === 'jubilado') {
                 $avisos[] = 'En activos figura como jubilado (J.P.), pero no aparece en la hoja de jubilados: confirma su categoría';
             }
-            $categoria = $porConfirmar ? $catProvisional : $catSeguro;
+            $categoria = $porConfirmar ? $catProvisional : ($catDelValor ?? $catSeguro);
             $datos['id_categoria'] = $categoria?->id;
             $datos['categoria'] = $porConfirmar ? 'Por confirmar' : $categoria?->nombre_categoria;
             $datos['categoria_por_confirmar'] = $porConfirmar;
@@ -215,7 +237,9 @@ class ImportadorPadron
                 'por_confirmar' => $c->where('estado', 'nuevo')->filter(fn($f) => $f['datos']['categoria_por_confirmar'] ?? false)->count(),
                 'fallecidos'    => $c->where('estado', 'nuevo')->where('estado_actividad', 'Fallecido')->count(),
                 'retirados'     => $c->where('estado', 'nuevo')->where('estado_actividad', 'Retirado')->count(),
-                'cuota_575'     => $c->where('estado', 'nuevo')->where('estado_actividad', 'Activo')->filter(fn($f) => !($f['datos']['categoria_por_confirmar'] ?? true))->count(),
+                'cuota_575'     => $c->where('estado', 'nuevo')->where('estado_actividad', 'Activo')->filter(fn($f) => !($f['datos']['categoria_por_confirmar'] ?? true) && ($f['datos']['id_categoria'] ?? null) === $catSeguro?->id)->count(),
+                'por_categoria' => $c->where('estado', 'nuevo')->groupBy(fn($f) => ($f['datos']['categoria_por_confirmar'] ?? false) ? 'Por confirmar' : $f['datos']['categoria'])
+                    ->map->count()->all(),
                 'con_avisos'    => $c->filter(fn($f) => $f['avisos'])->count(),
             ],
             'filas' => $resultado,
@@ -263,7 +287,7 @@ class ImportadorPadron
                     'id_socio' => $socio->id, 'id_categoria' => $d['id_categoria'], 'fecha_inicio' => $hoy,
                     'motivo_cambio' => $d['categoria_por_confirmar']
                         ? 'Importado del padrón: categoría por confirmar'
-                        : 'Importado del padrón de jubilados',
+                        : ($d['numero_jubilado'] !== null ? 'Importado del padrón: valor que paga según el cuaderno' : 'Importado del padrón de activos'),
                 ]);
                 $creados++;
             }
@@ -304,6 +328,8 @@ class ImportadorPadron
                     str_contains($t, 'encuesta') || str_contains($t, 'afiliacion') => 'encuesta',
                     str_contains($t, 'carpeta')                                 => 'carpeta',
                     str_contains($t, 'observacion')                             => 'observacion',
+                    str_contains($t, 'valor') || str_contains($t, 'paga')       => 'valor',
+                    str_starts_with($t, 'nota')                                 => 'nota',
                     default => null,
                 };
                 if ($campo && !isset($col[$campo])) $col[$campo] = $k;
@@ -367,6 +393,13 @@ class ImportadorPadron
         if (count($exactos) === 1) return [$exactos[0], 'exacto'];
         if (!$exactos && count($parecidos) === 1) return [$parecidos[0], 'parecido'];
         return [null, null];
+    }
+
+    /** "2", "2,00", "$ 1.75" → 2.0 / 1.75; vacío o texto → null */
+    private static function valor(string $texto): ?float
+    {
+        $t = str_replace([',', '$', ' '], ['.', '', ''], $texto);
+        return preg_match('/^\d+(\.\d+)?$/', $t) && (float) $t > 0 ? round((float) $t, 2) : null;
     }
 
     private static function unirObservaciones(?string $activo, ?string $jubilado): ?string

@@ -69,10 +69,16 @@ function RevisionPadron({ revision, filtro, setFiltro, cargando }) {
         description={<>
           Se importa <b>tal cual</b>: el N° de cada hoja es el número del socio, y quien aparece en las dos hojas queda como
           una sola persona con los dos números. La hoja de <b>activos</b> es de quienes pagan <b>$5,75</b> (Comuneros y Seguridad Social);
-          los de la <b>otra hoja</b> pagan $2 o $1,75 y quedan con la <b>categoría por confirmar</b> (sin cuotas) hasta confirmarla en su ficha.
+          los de la <b>otra hoja</b> pagan $2 o $1,75: si la columna <b>Valor que paga</b> lo indica, van a esa categoría; si está vacía,
+          quedan con la <b>categoría por confirmar</b> (sin cuotas) hasta que la Secretaría la confirme en su ficha.
           Letras de la observación: <b>F</b> fallecido, <b>E</b> egresado y <b>R</b> retirado (se registran como retirados), <b>J.P.</b> jubilado.
-          La observación se guarda tal cual.
+          La observación y la nota se guardan tal cual.
         </>} />
+      {r.por_categoria && Object.keys(r.por_categoria).length > 0 && (
+        <div style={{ color: colors.textMuted, fontSize: 13, marginBottom: 10 }}>
+          Socios nuevos por categoría: {Object.entries(r.por_categoria).map(([c, n]) => `${c}: ${n}`).join(' · ')}
+        </div>
+      )}
       <StatGrid min={170}>
         <StatCard label="Socios nuevos" value={r.nuevos} icon={<CheckCircleOutlined />} tone="success"
           hint={`${r.cuota_575 ?? 0} activos de $5,75 · ${r.por_confirmar} por confirmar`} />

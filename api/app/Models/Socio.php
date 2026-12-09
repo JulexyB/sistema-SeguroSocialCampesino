@@ -9,7 +9,7 @@ class Socio extends Model
     protected $table = 'socios';
     protected $fillable = [
         'id_categoria_actual', 'categoria_por_confirmar', 'numero_socio', 'numero_afiliacion', 'numero_jubilado',
-        'numero_carpeta', 'observacion', 'cedula', 'nombres_completos',
+        'numero_carpeta', 'observacion', 'color_listado', 'cedula', 'nombres_completos',
         'telefono', 'direccion', 'correo_personal',
         'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'fecha_ingreso', 'estado_actividad', 'fecha_fallecimiento',
     ];

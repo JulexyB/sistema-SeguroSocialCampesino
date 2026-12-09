@@ -370,6 +370,7 @@ class SocioController extends Controller
             'numero_jubilado'   => 'nullable|integer|min:1|max:999999|unique:socios,numero_jubilado,' . $socio->id,
             'numero_carpeta'    => 'nullable|string|max:20',
             'observacion'       => 'nullable|string|max:255',
+            'color_listado'     => 'nullable|in:amarillo,rojo',
             'nombres_completos' => 'sometimes|required|string|max:150',
             'telefono'          => 'nullable|string|max:15',
             'direccion'         => 'nullable|string|max:250',
@@ -391,7 +392,7 @@ class SocioController extends Controller
         $campos = $request->only([
             'cedula', 'nombres_completos', 'telefono', 'direccion', 'correo_personal',
             'fecha_nacimiento', 'genero', 'lugar_nacimiento', 'estado_actividad', 'numero_socio', 'numero_afiliacion',
-            'fecha_fallecimiento', 'numero_jubilado', 'numero_carpeta', 'observacion', 'fecha_ingreso',
+            'fecha_fallecimiento', 'numero_jubilado', 'numero_carpeta', 'observacion', 'color_listado', 'fecha_ingreso',
         ]);
         // La fecha de fallecimiento solo tiene sentido con ese estado
         $estadoFinal = $campos['estado_actividad'] ?? $socio->estado_actividad;

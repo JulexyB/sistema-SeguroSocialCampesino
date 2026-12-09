@@ -189,6 +189,32 @@ class ImportarPadronTest extends TestCase
         $this->assertSame(2, Socio::count());
     }
 
+    public function test_el_color_del_listado_se_conserva_y_se_puede_cambiar(): void
+    {
+        $tit = ['N°', 'APELLIDOS Y NOMBRES', 'N° DE CARPETA', 'OBSERVACIÓN', 'COLOR EN EL LISTADO'];
+        $archivo = $this->excelHojas([
+            'Jubilados 2027' => [['CUADRO DE CONTROL DE PAGOS DE APORTES – JUBILADOS'], $tit,
+                [41, 'QUIROZ MERA JOSE ANTONIO', 49, 'FALLECIDO', 'Rojo'],
+                [101, 'PARRAGA MOREIRA MARIANA C.', '', '', 'amarillo (naranja en el Word)'],
+                [102, 'ZAMBRANO QUIROZ RUTH.', '', '', ''],
+            ],
+        ], 'Control de aportes.xlsx');
+        $secre = $this->secretaria();
+        $this->como($secre)->post('/api/socios/importar', ['archivo' => $archivo, 'confirmar' => 1], ['Accept' => 'application/json'])->assertCreated();
+
+        $this->assertSame('rojo', Socio::where('numero_jubilado', 41)->value('color_listado'));
+        $mariana = Socio::where('numero_jubilado', 101)->sole();
+        $this->assertSame('amarillo', $mariana->color_listado);
+        $this->assertNull(Socio::where('numero_jubilado', 102)->value('color_listado'));
+
+        // Aparece en el listado y en la ficha, y la secretaria lo puede cambiar o quitar
+        $this->como($secre)->getJson('/api/socios')->assertOk()->assertJsonFragment(['color_listado' => 'amarillo']);
+        $this->como($secre)->getJson("/api/socios/{$mariana->id}/ficha")->assertJsonPath('socio.color_listado', 'amarillo');
+        $this->como($secre)->putJson("/api/socios/{$mariana->id}", ['color_listado' => 'verde'])->assertStatus(422);
+        $this->como($secre)->putJson("/api/socios/{$mariana->id}", ['color_listado' => null])->assertOk();
+        $this->assertNull($mariana->fresh()->color_listado);
+    }
+
     public function test_un_socio_sin_cedula_tiene_ficha_y_recibo(): void
     {
         $this->enviar(['confirmar' => 1])->assertCreated();

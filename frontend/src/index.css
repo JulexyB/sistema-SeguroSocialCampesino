@@ -209,6 +209,15 @@ body {
 .link-socio:hover .name { color: #1D4ED8; text-decoration: underline; }
 .fila-clic { cursor: pointer; }
 
+/* Color con que el socio aparece en el listado físico de la organización */
+.fila-amarillo > td { background: #FEF9C3 !important; }
+.fila-amarillo:hover > td { background: #FEF08A !important; }
+.fila-rojo .person .name { color: #DC2626 !important; }
+.fila-rojo > td:first-child { box-shadow: inset 3px 0 0 #DC2626; }
+.punto-color { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin-right: 4px; }
+.punto-color.amarillo { background: #FACC15; }
+.punto-color.rojo { background: #DC2626; }
+
 /* ============ Gráfico ============ */
 .viz-root { --series-1: #2a78d6; --series-2: #eb6834; --grid: #EEF1F6; --axis: #94A3B8; position: relative; }
 .viz-tooltip {

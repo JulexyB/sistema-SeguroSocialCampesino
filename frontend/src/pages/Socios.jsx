@@ -225,7 +225,7 @@ export default function Socios() {
           dataSource={sociosFiltrados}
           rowKey="id_socio"
           loading={cargando}
-          rowClassName="fila-clic"
+          rowClassName={(r) => `fila-clic${r.color_listado ? ` fila-${r.color_listado}` : ''}`}
           pagination={{ pageSize: 10, showTotal: (t) => `${t} socios`, showSizeChanger: false }}
           onRow={(r) => ({ onClick: () => navigate(`/socios/${r.id_socio}`) })}
           locale={{ emptyText: <Empty description="No se encontraron socios" /> }}

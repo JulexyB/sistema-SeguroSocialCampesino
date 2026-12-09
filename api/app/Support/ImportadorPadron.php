@@ -76,6 +76,7 @@ class ImportadorPadron
                     'observacion' => isset($col['observacion']) ? (trim($celdas[$col['observacion']] ?? '') ?: null) : null,
                     'nota' => isset($col['nota']) ? (trim($celdas[$col['nota']] ?? '') ?: null) : null,
                     'valor' => $valor,
+                    'color' => isset($col['color']) ? self::color($celdas[$col['color']] ?? '') : null,
                     'avisos' => $avisos, 'palabras' => self::palabras($nombre),
                 ];
                 $esJubilados ? $jubilados[] = $registro : $activos[] = $registro;
@@ -141,6 +142,8 @@ class ImportadorPadron
                 'numero_carpeta'    => $j['codigo'] ?? null,
                 'observacion'       => self::unirObservaciones($a['observacion'] ?? null,
                     implode(' · ', array_filter([$j['observacion'] ?? null, $j['nota'] ?? null])) ?: null),
+                // Color con que aparece en el listado físico (el de la hoja más reciente manda)
+                'color_listado'     => $j['color'] ?? $a['color'] ?? null,
             ];
             // La observación de la hoja de jubilados es la más reciente; si no está ahí, vale la de activos.
             // La nota (lo anotado en el cuaderno de pagos) también cuenta: "Fallecida", "Se retira"…
@@ -187,7 +190,7 @@ class ImportadorPadron
             if ($socio) {
                 $reclamados[$socio->id] = true;
                 $completar = array_keys(array_filter(
-                    array_intersect_key($datos, array_flip(['numero_socio', 'numero_afiliacion', 'numero_jubilado', 'numero_carpeta', 'observacion'])),
+                    array_intersect_key($datos, array_flip(['numero_socio', 'numero_afiliacion', 'numero_jubilado', 'numero_carpeta', 'observacion', 'color_listado'])),
                     fn($v, $campo) => $v !== null && ($socio->{$campo} === null || $socio->{$campo} === ''),
                     ARRAY_FILTER_USE_BOTH,
                 ));
@@ -280,6 +283,7 @@ class ImportadorPadron
                     'numero_jubilado'         => $d['numero_jubilado'],
                     'numero_carpeta'          => $d['numero_carpeta'],
                     'observacion'             => $d['observacion'],
+                    'color_listado'           => $d['color_listado'] ?? null,
                     'id_categoria_actual'     => $d['id_categoria'],
                     'categoria_por_confirmar' => $d['categoria_por_confirmar'],
                     'estado_actividad'        => $f['estado_actividad'],
@@ -331,6 +335,7 @@ class ImportadorPadron
                     str_contains($t, 'observacion')                             => 'observacion',
                     str_contains($t, 'valor') || str_contains($t, 'paga')       => 'valor',
                     str_starts_with($t, 'nota')                                 => 'nota',
+                    str_starts_with($t, 'color')                                => 'color',
                     default => null,
                 };
                 if ($campo && !isset($col[$campo])) $col[$campo] = $k;
@@ -394,6 +399,17 @@ class ImportadorPadron
         if (count($exactos) === 1) return [$exactos[0], 'exacto'];
         if (!$exactos && count($parecidos) === 1) return [$parecidos[0], 'parecido'];
         return [null, null];
+    }
+
+    /** Color del listado: amarillo (o naranja/anaranjado, como se ve resaltado) o rojo; otro valor → null */
+    private static function color(string $texto): ?string
+    {
+        $t = ImportadorSocios::normalizar($texto);
+        return match (true) {
+            str_contains($t, 'amarill') || str_contains($t, 'naranj') => 'amarillo',
+            str_contains($t, 'roj')                                     => 'rojo',
+            default => null,
+        };
     }
 
     /** "2", "2,00", "$ 1.75" → 2.0 / 1.75; vacío o texto → null */

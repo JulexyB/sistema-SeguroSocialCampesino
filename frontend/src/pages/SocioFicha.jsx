@@ -113,6 +113,7 @@ export default function SocioFicha() {
         numero_jubilado: v.numero_jubilado || null,
         numero_carpeta: v.numero_carpeta?.trim() || null,
         observacion: v.observacion?.trim() || null,
+        color_listado: v.color_listado || null,
         fecha_nacimiento: v.fecha_nacimiento?.format('YYYY-MM-DD') || null,
         fecha_ingreso: v.fecha_ingreso?.format('YYYY-MM-DD') || null,
         fecha_fallecimiento: v.estado_actividad === 'Fallecido' ? (v.fecha_fallecimiento?.format('YYYY-MM-DD') || null) : null,
@@ -320,6 +321,9 @@ export default function SocioFicha() {
                 <InfoItem label="Nº de carpeta">{socio.numero_carpeta}</InfoItem>
               </>}
               {socio.observacion && <InfoItem label="Observación del padrón">{socio.observacion}</InfoItem>}
+              {socio.color_listado && <InfoItem label="Color en el listado">
+                <span><span className={`punto-color ${socio.color_listado}`} /> {socio.color_listado === 'rojo' ? 'Rojo' : 'Amarillo'}</span>
+              </InfoItem>}
               <InfoItem label="Cédula">{socio.cedula}</InfoItem>
               <InfoItem label="Teléfono">{socio.telefono}</InfoItem>
               <InfoItem label="Correo personal">{socio.correo_personal}</InfoItem>
@@ -572,8 +576,14 @@ export default function SocioFicha() {
             <Form.Item name="numero_carpeta" label="Nº de carpeta" rules={[{ max: 20 }]}>
               <Input maxLength={20} />
             </Form.Item>
-            <Form.Item name="observacion" label="Observación del padrón" style={{ gridColumn: '1 / -1' }}>
+            <Form.Item name="observacion" label="Observación del padrón">
               <Input maxLength={255} />
+            </Form.Item>
+            <Form.Item name="color_listado" label="Color en el listado" extra="Como aparece resaltado en el listado de la organización">
+              <Select allowClear placeholder="Sin color" options={[
+                { value: 'amarillo', label: <span><span className="punto-color amarillo" /> Amarillo</span> },
+                { value: 'rojo', label: <span><span className="punto-color rojo" /> Rojo</span> },
+              ]} />
             </Form.Item>
             <Form.Item name="telefono" label="Celular"><Input placeholder="0991234567" /></Form.Item>
             <Form.Item name="correo_personal" label="Correo" rules={[{ type: 'email', message: 'Correo no válido' }]}><Input /></Form.Item>

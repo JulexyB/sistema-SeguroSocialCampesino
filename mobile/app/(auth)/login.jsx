@@ -91,12 +91,12 @@ export default function Login() {
 
           <View style={s.sheet}>
             <Text style={s.title}>Bienvenido</Text>
-            <Text style={s.sub}>Ingresa con tu correo y contraseña</Text>
+            <Text style={s.sub}>Ingresa con el correo y la contraseña que te entregó la organización</Text>
 
             <Input
-              label="Correo electrónico"
+              label="Correo"
               icon="mail-outline"
-              placeholder="correo@ejemplo.com"
+              placeholder="Correo asignado por la organización"
               value={correo}
               onChangeText={setCorreo}
               keyboardType="email-address"

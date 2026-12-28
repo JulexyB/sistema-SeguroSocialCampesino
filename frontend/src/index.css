@@ -127,64 +127,89 @@ body {
 .ant-form-item-label > label { font-weight: 600; color: #334155 !important; }
 
 /* ============ Login ============ */
-.acceso { min-height: 100vh; background: #EEF2F7; position: relative; display: flex; flex-direction: column; }
-.acceso-banda {
-  position: absolute; inset: 0 0 auto 0; height: 300px;
-  background: linear-gradient(180deg, #0D2847 0%, #133A66 100%);
-  border-bottom: 3px solid #FACC15;
+.acceso { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: #FFFFFF; }
+
+/* Panel institucional (izquierda) */
+.acceso-hero {
+  position: relative; overflow: hidden; color: #fff;
+  display: flex; flex-direction: column; padding: 36px 56px 0;
+  background:
+    radial-gradient(80% 60% at 100% 0%, rgba(96,165,250,0.35), transparent 60%),
+    radial-gradient(60% 50% at 0% 100%, rgba(29,78,216,0.5), transparent 60%),
+    linear-gradient(160deg, #0A2540 0%, #0B1F38 100%);
 }
-.acceso-barra {
-  position: relative; max-width: 1180px; margin: 0 auto; padding: 20px 32px;
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; color: #fff;
+.acceso-hero::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  opacity: .08;
+  background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(70% 70% at 50% 40%, #000, transparent);
 }
-.acceso-barra .marca { display: flex; align-items: center; gap: 12px; }
-.acceso-barra .marca img { width: 38px; height: 38px; border-radius: 9px; background: #fff; padding: 3px; object-fit: contain; }
-.acceso-barra .nombre { font-weight: 700; font-size: 14.5px; }
-.acceso-barra .lugar { font-size: 12px; color: rgba(255,255,255,0.6); }
-.acceso-barra .sistema { font-size: 11.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,0.7); }
-.acceso-centro {
-  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 96px 20px 24px;
+.hero-marca { position: relative; display: flex; align-items: center; gap: 12px; }
+.hero-marca img { width: 42px; height: 42px; border-radius: 10px; background: #fff; padding: 4px; object-fit: contain; }
+.hero-marca .nombre { font-weight: 700; font-size: 15px; }
+.hero-marca .lugar { font-size: 12.5px; color: rgba(255,255,255,0.65); }
+
+.hero-texto { position: relative; margin: auto 0; padding: 40px 0 24px; max-width: 520px; }
+.hero-etiqueta {
+  display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: #BFDBFE; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15);
+  padding: 6px 12px; border-radius: 999px;
 }
-.acceso-tarjeta {
-  width: 100%; max-width: 430px; background: #fff; border-radius: 14px; overflow: hidden;
-  box-shadow: 0 1px 2px rgba(15,23,42,0.06), 0 18px 40px -12px rgba(15,23,42,0.28);
+.hero-texto h2 { color: #fff; font-size: 38px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; margin: 20px 0 14px; }
+.hero-texto p { color: rgba(255,255,255,0.72); font-size: 15.5px; line-height: 1.6; margin: 0 0 28px; }
+.hero-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.hero-lista li {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(6px);
 }
+.hero-lista .ico {
+  width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center;
+  font-size: 16px; color: #93C5FD; background: rgba(96,165,250,0.18);
+}
+.hero-lista strong { display: block; font-size: 14.5px; color: #fff; }
+.hero-lista li span:not(.ico) { font-size: 13px; color: rgba(255,255,255,0.65); }
+
+.hero-franja { position: relative; margin: 0 -56px; flex-shrink: 0; }
+
+/* Formulario (derecha) */
+.acceso-panel { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px 24px; }
+.acceso-form { width: 100%; max-width: 400px; margin: auto 0; }
+.acceso-logo { display: block; width: 200px; max-width: 100%; height: auto; margin-bottom: 34px; }
+.acceso-titulo { font-size: 28px; font-weight: 800; color: #0F172A; margin: 0 0 6px; letter-spacing: -0.02em; }
+.acceso-sub { color: #64748B; font-size: 14.5px; margin: 0 0 28px; }
+.acceso-form .ant-form-item { margin-bottom: 20px; }
+.acceso-form .ant-input-affix-wrapper { border-radius: 10px; }
+.acceso-form .ant-btn-primary { border-radius: 10px; box-shadow: 0 8px 20px -8px rgba(29,78,216,0.6); }
+.acceso-pie { margin-top: 24px; font-size: 12px; color: #94A3B8; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.acceso-pie .sep { color: #CBD5E1; }
+
 .franja-iess { display: flex; height: 4px; }
 .franja-iess i { flex: 1; }
 .franja-iess i:nth-child(1) { background: #FACC15; }
 .franja-iess i:nth-child(2) { background: #1D4ED8; }
 .franja-iess i:nth-child(3) { background: #DC2626; }
-.acceso-contenido { padding: 30px 36px 28px; }
-.acceso-logo { display: block; width: 210px; max-width: 100%; height: auto; margin: 0 auto; }
-.acceso-sector {
-  text-align: center; margin-top: 10px; padding-bottom: 20px; border-bottom: 1px solid #E2E8F0;
-  font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #475569;
-}
-.acceso-titulo { font-size: 20px; font-weight: 700; color: #0F172A; margin: 22px 0 4px; letter-spacing: -0.01em; }
-.acceso-sub { color: #64748B; font-size: 13.5px; margin: 0 0 20px; }
-.acceso-tarjeta .ant-form-item { margin-bottom: 18px; }
-.acceso-ayuda { margin-top: 20px; font-size: 12.5px; color: #64748B; text-align: center; line-height: 1.5; }
-.acceso-pie { margin-top: 22px; font-size: 12px; color: #64748B; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.acceso-pie .sep { color: #CBD5E1; }
+
 @media (max-height: 760px) {
-  .acceso-banda { height: 240px; }
-  .acceso-barra { padding-top: 14px; padding-bottom: 14px; }
-  .acceso-centro { padding-top: 70px; padding-bottom: 16px; }
-  .acceso-contenido { padding: 18px 32px 16px; }
-  .acceso-logo { width: 150px; }
-  .acceso-sector { margin-top: 6px; padding-bottom: 12px; font-size: 11px; }
-  .acceso-titulo { font-size: 18px; margin-top: 12px; }
-  .acceso-sub { margin-bottom: 10px; }
-  .acceso-tarjeta .ant-form-item { margin-bottom: 10px; }
-  .acceso-tarjeta .ant-form-item-label { padding-bottom: 4px; }
-  .acceso-ayuda { margin-top: 10px; }
+  .acceso-hero { padding-top: 24px; }
+  .hero-texto { padding: 20px 0 12px; }
+  .hero-texto h2 { font-size: 32px; margin: 14px 0 10px; }
+  .hero-texto p { margin-bottom: 18px; font-size: 14.5px; }
+  .hero-lista { gap: 8px; }
+  .hero-lista li { padding: 9px 12px; }
+  .acceso-panel { padding: 20px 24px 12px; }
+  .acceso-logo { margin-bottom: 16px; width: 150px; }
+  .acceso-titulo { font-size: 24px; }
+  .acceso-sub { margin-bottom: 16px; }
+  .acceso-form .ant-form-item { margin-bottom: 14px; }
+  .acceso-form .ant-form-item-label { padding-bottom: 4px; }
   .acceso-pie { margin-top: 12px; }
 }
-@media (max-width: 640px) {
-  .acceso-barra .sistema { display: none; }
-  .acceso-barra { padding: 16px 20px; }
-  .acceso-contenido { padding: 24px 22px; }
+@media (max-width: 960px) {
+  .acceso { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .acceso-hero { padding: 20px 24px 0; }
+  .hero-texto { display: none; }
+  .hero-franja { margin: 18px -24px 0; }
 }
 
 .brand-mark {

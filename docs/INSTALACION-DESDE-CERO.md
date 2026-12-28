@@ -119,12 +119,12 @@ Descargar desde <https://code.visualstudio.com/> e instalar. Extensiones recomen
 
 ## 3. Obtener el código
 
-1. Clonar el repositorio de GitHub en **`C:\proyectos\ssc-estancia-vieja`** (la URL se copia en GitHub con el botón verde **Code**):
+1. Clonar el repositorio de GitHub (<https://github.com/JulexyB/sistema-SeguroSocialCampesino>) en **`C:\proyectos\ssc-estancia-vieja`**:
 
 ```powershell
 mkdir C:\proyectos -Force
 cd C:\proyectos
-git clone <URL-del-repositorio> ssc-estancia-vieja
+git clone https://github.com/JulexyB/sistema-SeguroSocialCampesino.git ssc-estancia-vieja
 ```
 
    - Si el repositorio es privado, primero hay que aceptar la invitación de colaborador; al clonar, Git abre el navegador para iniciar sesión en GitHub.

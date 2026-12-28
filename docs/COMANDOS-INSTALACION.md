@@ -71,12 +71,12 @@ npm -v
 ```powershell
 mkdir C:\proyectos -Force
 cd C:\proyectos
-git clone <URL-del-repositorio> ssc-estancia-vieja
+git clone https://github.com/JulexyB/sistema-SeguroSocialCampesino.git ssc-estancia-vieja
 cd ssc-estancia-vieja
 code .
 ```
 
-> La URL se copia en GitHub con el botón verde **Code** (por ejemplo `https://github.com/<usuario>/ssc-estancia-vieja.git`). Si el repositorio es privado, primero hay que aceptar la invitación de colaborador; al clonar, Git abre el navegador para iniciar sesión en GitHub.
+> El último nombre (`ssc-estancia-vieja`) es la carpeta donde queda el proyecto; todas las rutas de esta guía la usan. Si el repositorio es privado, primero hay que aceptar la invitación de colaborador; al clonar, Git abre el navegador para iniciar sesión en GitHub.
 
 ---
 

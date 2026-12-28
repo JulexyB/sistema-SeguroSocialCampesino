@@ -76,8 +76,7 @@ cd ssc-estancia-vieja
 code .
 ```
 
-> El último nombre (`ssc-estancia-vieja`) es la carpeta donde queda el proyecto; todas las rutas de esta guía la usan. Si el repositorio es privado, primero hay que aceptar la invitación de colaborador; al clonar, Git abre el navegador para iniciar sesión en GitHub.
-
+> El último nombre (`ssc-estancia-vieja`) es la carpeta donde queda el proyecto; todas las rutas de esta guía la usan. 
 ---
 
 ## 3. Crear las bases de datos
@@ -87,7 +86,7 @@ psql -U postgres -c "CREATE DATABASE ssc_estancia_vieja;"
 psql -U postgres -c "CREATE DATABASE ssc_estancia_vieja_test;"
 ```
 
-> Cada comando pide la contraseña de `postgres` del paso 1 (al escribirla no se ve nada; es normal).
+> Cada comando pide la contraseña de `postgres`.
 
 ---
 

@@ -29,6 +29,14 @@ El sistema trae **datos de demostración ficticios** (15 socios inventados, sus 
 
 Todos los comandos de esta guía se escriben en **PowerShell** (menú Inicio → escribir *PowerShell*). Después de instalar cada herramienta hay que **cerrar y volver a abrir PowerShell**, para que reconozca los comandos nuevos.
 
+En un Windows recién instalado, PowerShell no deja ejecutar `npm`. Se permite una sola vez con:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+> Para una versión resumida, solo con los comandos en orden (incluida la instalación de las herramientas con `winget`), ver [COMANDOS-INSTALACION.md](COMANDOS-INSTALACION.md).
+
 ---
 
 ## 2. Instalar las herramientas
@@ -111,9 +119,17 @@ Descargar desde <https://code.visualstudio.com/> e instalar. Extensiones recomen
 
 ## 3. Obtener el código
 
-1. Descomprimir el archivo `ssc-estancia-vieja-codigo.zip` en **`C:\proyectos\ssc-estancia-vieja`**.
+1. Clonar el repositorio de GitHub en **`C:\proyectos\ssc-estancia-vieja`** (la URL se copia en GitHub con el botón verde **Code**):
+
+```powershell
+mkdir C:\proyectos -Force
+cd C:\proyectos
+git clone <URL-del-repositorio> ssc-estancia-vieja
+```
+
+   - Si el repositorio es privado, primero hay que aceptar la invitación de colaborador; al clonar, Git abre el navegador para iniciar sesión en GitHub.
    - Evitar el Escritorio, *Descargas* u OneDrive: las rutas largas o sincronizadas pueden dar errores al instalar dependencias.
-2. Abrir esa carpeta en Visual Studio Code (**Archivo → Abrir carpeta**). Tiene esta estructura:
+2. Abrir esa carpeta en Visual Studio Code (`code C:\proyectos\ssc-estancia-vieja`, o **Archivo → Abrir carpeta**). Tiene esta estructura:
 
 | Carpeta | Contenido |
 |---|---|
@@ -123,7 +139,7 @@ Descargar desde <https://code.visualstudio.com/> e instalar. Extensiones recomen
 | `deploy` | Scripts y guías para instalar el sistema en un servidor de internet |
 | `docs` | Esta guía |
 
-> Las carpetas `vendor` (librerías de PHP) y `node_modules` (librerías de JavaScript) **no vienen en el .zip**: se descargan en los pasos siguientes con Composer y npm. Así el código pesa poco y cada instalación descarga las versiones exactas indicadas en `composer.lock` y `package-lock.json`.
+> Las carpetas `vendor` (librerías de PHP) y `node_modules` (librerías de JavaScript) **no están en el repositorio**: se descargan en los pasos siguientes con Composer y npm. Así el código pesa poco y cada instalación descarga las versiones exactas indicadas en `composer.lock` y `package-lock.json`.
 
 ---
 
@@ -190,6 +206,15 @@ Demostración lista: 15 socios, 45 cuotas, 13 recibos.
 ```
 
 **Dejar esta ventana de PowerShell abierta**: es el servidor. Para comprobarlo, abrir en el navegador <http://localhost:8000/api/config/publica>: debe mostrar los datos de la organización en formato JSON.
+
+**Tareas automáticas (opcional).** El sistema tiene tareas programadas en Laravel: el ciclo de cuotas (cada hora genera las cuotas del mes y marca las vencidas) y el respaldo diario de la base de datos (23:00). Para que se ejecuten mientras se usa el sistema, abrir otra ventana de PowerShell:
+
+```powershell
+cd C:\proyectos\ssc-estancia-vieja\api
+php artisan schedule:work
+```
+
+Para ver la lista de tareas y su próxima ejecución: `php artisan schedule:list`. En un servidor de internet esto queda configurado solo (ver `deploy/README.md`).
 
 ---
 
@@ -277,6 +302,7 @@ npx expo start
 
 | Mensaje o síntoma | Causa y solución |
 |---|---|
+| `npm.ps1 no se puede cargar… la ejecución de scripts está deshabilitada` | Ejecutar `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (sección 1) |
 | `php` / `composer` / `psql` no se reconoce como comando | Falta agregarlo al PATH (pasos 2.2 y 2.4) o no se reabrió PowerShell |
 | `could not find driver` al migrar | Falta activar `pdo_pgsql` y `pgsql` en `C:\xampp\php\php.ini` (paso 2.2) |
 | `composer install` pide la extensión `zip` | Falta activar `extension=zip` en `php.ini` |

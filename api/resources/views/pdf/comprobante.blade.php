@@ -4,8 +4,10 @@
    - Comuneros / Comuneros y Seguridad Social: comprobante del IESS, con el Nº de afiliación.
    - Jubilados: comprobante del fondo mortuorio para jubilados (sin Nº de afiliación).
   Arriba a la derecha va el Nº de socio, que es como la organización ubica a la persona en su listado.
+  Con $hojaA4 el comprobante va a tamaño real (14,8 × 10,5 cm) arriba de una hoja A4, con línea de corte.
 --}}
 @php
+  $hojaA4 = $hojaA4 ?? false;
   $cfg = \App\Models\Configuracion::todas();
   $t = fn($k, $d = '') => trim((string) ($cfg[$k] ?? '')) !== '' ? trim($cfg[$k]) : $d;
   $socio = $comp->socio;
@@ -46,7 +48,13 @@
 <style>
   @page { margin: 0; }
   * { margin: 0; padding: 0; }
-  body { font-family: 'DejaVu Serif', serif; color: #111; font-size: 9pt; padding: 13pt 20pt 10pt; }
+  body { font-family: 'DejaVu Serif', serif; color: #111; font-size: 9pt; }
+  .comprobante { position: relative; padding: 13pt 20pt 10pt; }
+  /* Hoja A4: recuadro del tamaño exacto del talonario, con el borde punteado como línea de corte */
+  .recorte { position: absolute; top: 12mm; left: 31mm; width: 148mm; height: 105mm; border: 0.8pt dashed #64748B; }
+  .recorte .comprobante { height: 100%; }
+  .aviso-corte { position: absolute; top: 118.5mm; left: 31mm; width: 148mm; text-align: center;
+                 font-family: 'DejaVu Sans', sans-serif; font-size: 7pt; color: #64748B; }
   .azul { color: #1F3A93; }
   .sans { font-family: 'DejaVu Sans', sans-serif; }
   .mono { font-family: 'DejaVu Sans Mono', monospace; }
@@ -87,6 +95,8 @@
 </style>
 </head>
 <body>
+@if ($hojaA4)<div class="recorte">@endif
+<div class="comprobante">
   <table class="cab">
     <tr>
       <td class="logo">@if ($logo)<img src="data:image/png;base64,{{ $logo }}" alt="">@endif<div>IESS</div></td>
@@ -140,5 +150,10 @@
   @if ($anulado)
     <div class="anulado">ANULADO</div>
   @endif
+</div>
+@if ($hojaA4)
+</div>
+<div class="aviso-corte">✂ Recorte por la línea punteada · Comprobante de 14,8 × 10,5 cm</div>
+@endif
 </body>
 </html>

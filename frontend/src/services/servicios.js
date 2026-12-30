@@ -78,7 +78,7 @@ export const getComprobante = (id) => api.get(`/comprobantes/${id}`);
 export const getComprobantesSocio = (id) => api.get(`/comprobantes/socio/${id}`);
 export const getMisComprobantes = () => api.get('/comprobantes/mis-comprobantes');
 export const getPdfUrl = (id) =>
-  `${api.defaults.baseURL}/comprobantes/${id}/pdf?token=${localStorage.getItem('token')}`;
+  `${api.defaults.baseURL}/comprobantes/${id}/pdf?hoja=a4&token=${localStorage.getItem('token')}`;
 export const abrirRecibo = (id) => window.open(getPdfUrl(id), '_blank');
 
 // ── Reportes ──────────────────────────────────────────────────────────────

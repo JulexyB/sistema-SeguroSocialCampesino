@@ -212,10 +212,11 @@ class ComprobanteController extends Controller
         }
 
         // Por defecto, el comprobante con el formato de la organización.
+        // ?hoja=a4 lo pone a tamaño real en una hoja A4 con línea de corte (para imprimir en la oficina).
         // ?formato=termico da el recibo para impresora de rollo (80 mm, o ?ancho=58).
         $contenido = $request->query('formato') === 'termico'
             ? ReciboTermico::pdf($comp, (int) $request->query('ancho', config('app.recibo_ancho_mm', 80)))
-            : ComprobantePago::pdf($comp);
+            : ComprobantePago::pdf($comp, $request->query('hoja') === 'a4');
 
         return response($contenido, 200, [
             'Content-Type'        => 'application/pdf',

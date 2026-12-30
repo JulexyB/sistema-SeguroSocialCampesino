@@ -97,4 +97,29 @@ class NumeroSocioYComprobanteTest extends TestCase
         $this->assertStringNotContainsString('Afiliación Nº', $h);
         $this->assertStringContainsString('1,75', $h);
     }
+
+    public function test_el_comprobante_se_imprime_a_tamano_real_en_hoja_a4(): void
+    {
+        $socio = $this->crearSocio('Comuneros y Seguridad Social', ['numero_socio' => 291]);
+        $periodo = $this->periodoConCuotas(2, 2026);
+        $secre = $this->secretaria();
+        $id = $this->como($secre)->postJson('/api/cuotas/pagar-varias', ['ids' => [$this->cuotaDe($socio, $periodo)->id]])->json('id_comprobante');
+
+        $medida = function (string $pdf): array {
+            preg_match('#/MediaBox\s*\[\s*0(?:\.0+)?\s+0(?:\.0+)?\s+([\d.]+)\s+([\d.]+)#', $pdf, $m);
+            return [(int) round($m[1] * 25.4 / 72), (int) round($m[2] * 25.4 / 72)]; // en milímetros
+        };
+
+        // Web (para imprimir): hoja A4 con el comprobante de 14,8 × 10,5 cm y la línea de corte
+        $a4 = $this->como($secre)->get("/api/comprobantes/{$id}/pdf?hoja=a4")->assertOk()->getContent();
+        $this->assertSame([210, 297], $medida($a4));
+        $comp = ComprobanteIngreso::with(['socio.categoria', 'detalles.cuota.periodo'])->findOrFail($id);
+        $html = view('pdf.comprobante', ['comp' => $comp, 'hojaA4' => true])->render();
+        $this->assertStringContainsString('class="recorte"', $html);
+        $this->assertStringContainsString('Recorte por la línea punteada', $html);
+
+        // Celular (sin parámetro): la página mide lo mismo que el comprobante
+        $a6 = $this->como($secre)->get("/api/comprobantes/{$id}/pdf")->assertOk()->getContent();
+        $this->assertSame([148, 105], $medida($a6));
+    }
 }

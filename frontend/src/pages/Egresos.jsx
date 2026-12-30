@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Table, Button, Modal, Form, Input,
   DatePicker, Card, message, Row, Col,
-  Popconfirm, InputNumber, Switch, Tooltip, Empty,
+  Popconfirm, InputNumber, Switch, Tooltip, Empty, Radio,
 } from 'antd';
 import {
   PlusOutlined, DeleteOutlined, FallOutlined, FileDoneOutlined,
@@ -48,6 +48,7 @@ export default function Egresos() {
         tiene_factura:     tieneFactura,
         numero_factura:    tieneFactura ? valores.numero_factura : null,
         monto:             valores.monto,
+        pagado_de_caja:    valores.pagado_de_caja,
         responsable:       valores.responsable,
         concepto:          valores.concepto,
         documento_respaldo: valores.documento_respaldo,
@@ -95,6 +96,12 @@ export default function Egresos() {
     },
     { title: 'Responsable', dataIndex: 'responsable', key: 'responsable', responsive: ['md'], render: (v) => v || <span style={{ color: '#94A3B8' }}>—</span> },
     {
+      title: 'Pagado con', key: 'pagado', responsive: ['md'],
+      render: (_, r) => r.pagado_de_caja
+        ? <Pill tone="warning">Efectivo de caja</Pill>
+        : <Pill tone="neutral">Voucher / transferencia</Pill>,
+    },
+    {
       title: 'Factura', key: 'factura', responsive: ['sm'],
       render: (_, r) => r.tiene_factura
         ? <Pill tone="success">{r.numero_factura || 'S/N'}</Pill>
@@ -108,7 +115,7 @@ export default function Egresos() {
         <Popconfirm
           title="¿Eliminar este egreso?"
           description="Se eliminará del balance. Quedará una copia en la bitácora."
-          onConfirm={() => handleEliminar(record.id_egreso)}
+          onConfirm={() => handleEliminar(record.id)}
           okText="Eliminar"
           okButtonProps={{ danger: true }}
           cancelText="Cancelar"
@@ -132,6 +139,7 @@ export default function Egresos() {
             { titulo: 'Fecha', valor: (e) => e.fecha },
             { titulo: 'Concepto', valor: (e) => e.concepto },
             { titulo: 'Responsable', valor: (e) => e.responsable },
+            { titulo: 'Pagado con', valor: (e) => (e.pagado_de_caja ? 'Efectivo de caja' : 'Voucher / transferencia') },
             { titulo: 'Factura', valor: (e) => (e.tiene_factura ? (e.numero_factura || 'S/N') : 'Sin factura') },
             { titulo: 'Documento de respaldo', valor: (e) => e.documento_respaldo },
             { titulo: 'Monto', valor: (e) => Number(e.monto).toFixed(2) },
@@ -164,7 +172,7 @@ export default function Egresos() {
         <Table
           columns={columnas}
           dataSource={lista}
-          rowKey="id_egreso"
+          rowKey="id"
           loading={cargando}
           pagination={{ pageSize: 10, showTotal: (t) => `${t} egresos`, showSizeChanger: false }}
           locale={{ emptyText: <Empty description="Sin egresos registrados" /> }}
@@ -198,6 +206,18 @@ export default function Egresos() {
 
           <Form.Item name="concepto" label="Concepto" rules={[{ required: true, message: 'Ingrese el concepto' }]}>
             <TextArea rows={2} placeholder="Descripción del gasto" />
+          </Form.Item>
+
+          <Form.Item
+            name="pagado_de_caja"
+            label="¿Con qué se pagó?"
+            rules={[{ required: true, message: 'Indique con qué se pagó' }]}
+            extra="Si se pagó con lo cobrado hoy, se descuenta en el cierre de caja del día."
+          >
+            <Radio.Group>
+              <Radio value={true}>Con el efectivo de caja</Radio>
+              <Radio value={false}>Voucher o transferencia</Radio>
+            </Radio.Group>
           </Form.Item>
 
           <Form.Item name="responsable" label="Responsable">

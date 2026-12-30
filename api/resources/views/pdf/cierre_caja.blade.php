@@ -117,13 +117,44 @@
     </table>
   @endif
 
+  <h2>Gastos pagados con el efectivo de caja ({{ $gastos->count() }})</h2>
+  <table class="t">
+    <thead><tr><th style="width:24px">#</th><th>Concepto</th><th style="width:110px">Responsable</th><th style="width:100px">Factura</th><th class="r" style="width:55px">Monto</th></tr></thead>
+    <tbody>
+      @forelse ($gastos as $i => $g)
+        <tr>
+          <td>{{ $i + 1 }}</td>
+          <td>{{ $g->concepto }}</td>
+          <td>{{ $g->responsable ?: '—' }}</td>
+          <td>{{ $g->tiene_factura ? ($g->numero_factura ?: 'S/N') : 'Sin factura' }}</td>
+          <td class="r">{{ $m($g->monto) }}</td>
+        </tr>
+      @empty
+        <tr><td colspan="5" class="vacio">No se pagaron gastos con el efectivo de este día</td></tr>
+      @endforelse
+      @if ($gastos->count())
+        <tr class="tot"><td colspan="4">Total gastos</td><td class="r">{{ $m($totalGastos) }}</td></tr>
+      @endif
+    </tbody>
+  </table>
+
   <div class="conteo">
-    <b>Arqueo de efectivo</b> <span class="sub">(completar a mano)</span>
-    <table style="width:100%; margin-top:6px"><tr>
-      <td>Efectivo esperado: <b>{{ $m($porForma['Efectivo']['total']) }}</b></td>
-      <td>Efectivo contado: <span class="linea-vacia"></span></td>
-      <td>Diferencia: <span class="linea-vacia"></span></td>
-    </tr></table>
+    <b>Arqueo de efectivo</b> <span class="sub">(completar a mano lo contado)</span>
+    <table style="width:100%; margin-top:6px">
+      <tr>
+        <td>Efectivo recaudado: <b>{{ $m($porForma['Efectivo']['total']) }}</b></td>
+        <td>Menos gastos pagados: <b>{{ $m($totalGastos) }}</b></td>
+        <td>Efectivo a entregar al tesorero: <b>{{ $m($efectivoAEntregar) }}</b></td>
+      </tr>
+      <tr>
+        <td>Efectivo contado: <span class="linea-vacia"></span></td>
+        <td>Diferencia: <span class="linea-vacia"></span></td>
+        <td class="sub">Transferencias y depósitos ({{ $m($porForma['Transferencia']['total'] + $porForma['Deposito']['total']) }}) no se cuentan en efectivo.</td>
+      </tr>
+    </table>
+    @if ($efectivoAEntregar < 0)
+      <div style="color:#B91C1C; margin-top:6px">Los gastos superan al efectivo recaudado: revisar con Tesorería.</div>
+    @endif
   </div>
 
   <table class="firmas"><tr>

@@ -137,22 +137,8 @@ class ComprobanteController extends Controller
         }
 
         $fecha = $request->fecha ? \Carbon\Carbon::parse($request->fecha) : now();
-        $lista = ComprobanteIngreso::with(['socio', 'secretaria', 'detalles.cuota.periodo'])
-            ->whereDate('fecha_pago', $fecha->toDateString())
-            ->orderBy('id')
-            ->get();
-
-        $activos = $lista->where('estado', 'Activo');
-        $porForma = collect(['Efectivo', 'Transferencia', 'Deposito'])->mapWithKeys(fn($f) => [$f => [
-            'cantidad' => $activos->where('forma_pago', $f)->count(),
-            'total'    => $activos->where('forma_pago', $f)->sum('monto_total'),
-        ]]);
-
         $html = view('pdf.cierre_caja', [
-            'fecha'    => $fecha,
-            'lista'    => $lista,
-            'total'    => $activos->sum('monto_total'),
-            'porForma' => $porForma,
+            ...\App\Support\CierreCaja::datos($fecha),
             'generado' => $request->usuario?->correo,
         ])->render();
 

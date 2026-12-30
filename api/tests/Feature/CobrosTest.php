@@ -196,4 +196,32 @@ class CobrosTest extends TestCase
         $this->assertStringStartsWith('application/pdf', $r->headers->get('Content-Type'));
         $this->assertStringStartsWith('%PDF', $r->getContent());
     }
+
+    public function test_cierre_de_caja_descuenta_los_gastos_pagados_con_el_efectivo_del_dia(): void
+    {
+        $a = $this->crearSocio('Comuneros y Seguridad Social'); // $5.75 en efectivo
+        $b = $this->crearSocio();                               // $2.00 por transferencia
+        $periodo = $this->periodoConCuotas();
+        $secre = $this->secretaria();
+        $this->como($secre)->postJson('/api/cuotas/pagar-varias', ['ids' => [$this->cuotaDe($a, $periodo)->id]])->assertCreated();
+        $this->como($secre)->postJson('/api/cuotas/pagar-varias', ['ids' => [$this->cuotaDe($b, $periodo)->id], 'forma_pago' => 'Transferencia'])->assertCreated();
+
+        $hoy = now()->toDateString();
+        $this->como($secre)->postJson('/api/egresos', ['concepto' => 'Luz', 'monto' => 3.5, 'fecha' => $hoy, 'pagado_de_caja' => true])->assertCreated();
+        $this->como($secre)->postJson('/api/egresos', ['concepto' => 'Internet', 'monto' => 24, 'fecha' => $hoy, 'pagado_de_caja' => false])->assertCreated();
+        $this->como($secre)->postJson('/api/egresos', ['concepto' => 'Agua (ayer)', 'monto' => 1, 'fecha' => now()->subDay()->toDateString(), 'pagado_de_caja' => true])->assertCreated();
+
+        $d = \App\Support\CierreCaja::datos(now());
+        $this->assertSame(7.75, $d['total']);
+        $this->assertSame(5.75, $d['porForma']['Efectivo']['total']);
+        $this->assertSame(['Luz'], $d['gastos']->pluck('concepto')->all()); // ni el voucher ni el de ayer
+        $this->assertSame(3.5, $d['totalGastos']);
+        $this->assertSame(2.25, $d['efectivoAEntregar']);
+
+        // El balance sigue restando todos los egresos, se hayan pagado como se hayan pagado
+        $r = $this->como($this->directiva())->getJson('/api/balance')->assertOk();
+        $this->assertSame('28.50', $r->json('resumen.total_egresos'));
+
+        $this->como($secre)->get('/api/comprobantes/cierre-caja')->assertOk();
+    }
 }

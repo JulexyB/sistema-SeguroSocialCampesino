@@ -26,6 +26,7 @@ class EgresoController extends Controller
         $request->validate([
             'concepto'          => 'required|string|max:200',
             'monto'             => 'required|numeric|min:0.01',
+            'pagado_de_caja'    => 'nullable|boolean',
             'fecha'             => 'required|date',
             'responsable'       => 'nullable|string|max:150',
             'tiene_factura'     => 'nullable|boolean',
@@ -38,8 +39,9 @@ class EgresoController extends Controller
                 'concepto', 'monto', 'fecha', 'responsable',
                 'tiene_factura', 'numero_factura', 'documento_respaldo'
             ]),
-            'id_usuario'    => $request->usuario->id,
-            'tiene_factura' => $request->tiene_factura ?? false,
+            'id_usuario'     => $request->usuario->id,
+            'pagado_de_caja' => $request->boolean('pagado_de_caja'),
+            'tiene_factura'  => $request->tiene_factura ?? false,
             'numero_factura' => $request->tiene_factura ? $request->numero_factura : null,
         ]);
 
@@ -56,7 +58,7 @@ class EgresoController extends Controller
     {
         $egreso = Egreso::findOrFail($id);
         // Se guarda una copia completa en la bitácora: el egreso se elimina definitivamente
-        $copia = $egreso->only(['concepto', 'monto', 'fecha', 'responsable', 'tiene_factura', 'numero_factura', 'documento_respaldo']);
+        $copia = $egreso->only(['concepto', 'monto', 'pagado_de_caja', 'fecha', 'responsable', 'tiene_factura', 'numero_factura', 'documento_respaldo']);
         $egreso->delete();
         Auditoria::registrar('Egresos', 'Egreso eliminado',
             "{$copia['concepto']} por \$" . number_format($copia['monto'], 2), (int) $id, $copia);

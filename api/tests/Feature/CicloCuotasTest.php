@@ -70,6 +70,29 @@ class CicloCuotasTest extends TestCase
         $this->assertSame('2026-04-10', CuotaMensual::where('id_socio', $socio->id)->first()->fecha_vencimiento->toDateString());
     }
 
+    public function test_puede_vencer_el_ultimo_sabado_del_mes(): void
+    {
+        Configuracion::updateOrCreate(['clave' => 'cuota_vencimiento_modo'], ['valor' => 'ultimo_sabado']);
+        Configuracion::limpiarCache();
+        $this->assertSame('2027-01-30', CicloCuotas::fechaVencimiento(2027, 1)); // cae después del 28
+        $this->assertSame('2027-02-27', CicloCuotas::fechaVencimiento(2027, 2));
+        $this->assertSame('2027-07-31', CicloCuotas::fechaVencimiento(2027, 7)); // último día del mes
+
+        Carbon::setTestNow('2027-01-01 08:00');
+        $socio = $this->crearSocio();
+        CicloCuotas::ejecutar();
+        $enero = Periodo::where('mes', 1)->where('anio', 2027)->firstOrFail();
+        $this->assertSame('2027-01-30', $this->cuotaDe($socio, $enero)->fecha_vencimiento->toDateString());
+
+        Carbon::setTestNow('2027-01-29 08:00'); // antes, con el día 28, aquí ya pasaba a mora
+        CicloCuotas::ejecutar();
+        $this->assertSame('Pendiente', $this->cuotaDe($socio, $enero)->estado_cobro);
+
+        Carbon::setTestNow('2027-01-31 08:00'); // pasó la última jornada de cobro
+        CicloCuotas::ejecutar();
+        $this->assertSame('Mora', $this->cuotaDe($socio, $enero)->estado_cobro);
+    }
+
     public function test_recordatorio_unico_pocos_dias_antes_de_vencer(): void
     {
         Carbon::setTestNow('2026-03-01 08:00');

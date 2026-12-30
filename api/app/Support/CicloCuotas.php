@@ -49,14 +49,26 @@ class CicloCuotas
     }
 
     /**
+     * Fecha de vencimiento de las cuotas de un mes, según la configuración:
+     * un día fijo (1–28) o el último sábado del mes, que es la última jornada de cobro.
+     */
+    public static function fechaVencimiento(int $anio, int $mes): string
+    {
+        if (Configuracion::valor('cuota_vencimiento_modo', 'dia') === 'ultimo_sabado') {
+            return Carbon::create($anio, $mes, 1)->lastOfMonth(Carbon::SATURDAY)->toDateString();
+        }
+        $dia = max(1, min(28, (int) Configuracion::valor('cuota_dia_vencimiento', 28)));
+        return Carbon::create($anio, $mes, $dia)->toDateString();
+    }
+
+    /**
      * Genera las cuotas del período para los socios activos.
      * Omite a quienes ya la tienen, a las categorías sin monto definido ($0)
      * y a los socios con la categoría por confirmar (para no generar una deuda con el monto equivocado).
      */
     public static function generarCuotas(Periodo $periodo, bool $avisar = false, ?int $idUsuario = null): array
     {
-        $dia = max(1, min(28, (int) Configuracion::valor('cuota_dia_vencimiento', 28)));
-        $vence = Carbon::create($periodo->anio, $periodo->mes, $dia)->toDateString();
+        $vence = self::fechaVencimiento($periodo->anio, $periodo->mes);
         $idUsuario = $idUsuario ?? self::usuarioSistema()?->id;
 
         $res = ['generadas' => 0, 'omitidas' => 0, 'sin_monto' => 0, 'avisos' => 0];

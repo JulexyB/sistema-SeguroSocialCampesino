@@ -19,7 +19,7 @@ class Configuracion extends Model
         'org_nombre', 'org_sector', 'org_parroquia', 'org_direccion', 'org_telefono',
         'org_whatsapp', 'org_correo', 'org_horario',
         'pago_banco', 'pago_tipo_cuenta', 'pago_numero_cuenta', 'pago_beneficiario',
-        'cuota_dia_vencimiento', 'recibo_mensaje',
+        'cuota_dia_vencimiento', 'cuota_vencimiento_modo', 'recibo_mensaje',
     ];
 
     /** Todas las claves como arreglo (con caché de 10 minutos) */

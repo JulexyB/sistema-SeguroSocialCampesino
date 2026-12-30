@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Card, Tabs, Form, Input, InputNumber, Button, Table, Modal, Switch, Alert, Empty, Tooltip, message, Row, Col, Skeleton,
+  Card, Tabs, Form, Input, InputNumber, Button, Table, Modal, Switch, Alert, Empty, Tooltip, message, Row, Col, Skeleton, Select,
 } from 'antd';
 import {
   SettingOutlined, BankOutlined, ShopOutlined, SaveOutlined, PlusOutlined, EditOutlined,
@@ -35,9 +35,14 @@ function Organizacion() {
 
   useEffect(() => {
     getConfiguracion()
-      .then(({ data }) => form.setFieldsValue({ ...data, cuota_dia_vencimiento: Number(data.cuota_dia_vencimiento || 28) }))
+      .then(({ data }) => form.setFieldsValue({
+        ...data,
+        cuota_dia_vencimiento: Number(data.cuota_dia_vencimiento || 28),
+        cuota_vencimiento_modo: data.cuota_vencimiento_modo || 'dia',
+      }))
       .finally(() => setCargando(false));
   }, [form]);
+  const modoVencimiento = Form.useWatch('cuota_vencimiento_modo', form);
 
   async function guardar(v) {
     setGuardando(true);
@@ -89,12 +94,21 @@ function Organizacion() {
       <h3 className="cfg-titulo"><ClockCircleOutlined /> Cuotas y recibos</h3>
       <Row gutter={16}>
         <Col xs={24} md={8}>
-          <Form.Item name="cuota_dia_vencimiento" label="Día de vencimiento de las cuotas" extra="Se aplica a las cuotas que se generen desde ahora"
-            rules={[{ required: true, message: 'Requerido' }]}>
-            <InputNumber min={1} max={28} style={{ width: '100%' }} suffix="de cada mes" />
+          <Form.Item name="cuota_vencimiento_modo" label="Las cuotas vencen" extra="Se aplica a las cuotas que se generen desde ahora">
+            <Select options={[
+              { value: 'ultimo_sabado', label: 'El último sábado del mes' },
+              { value: 'dia', label: 'Un día fijo del mes' },
+            ]} />
           </Form.Item>
         </Col>
-        <Col xs={24} md={16}>
+        <Col xs={24} md={6}>
+          <Form.Item name="cuota_dia_vencimiento" label="Día de vencimiento"
+            extra={modoVencimiento === 'ultimo_sabado' ? 'No se usa: vence el último sábado' : undefined}
+            rules={[{ required: true, message: 'Requerido' }]}>
+            <InputNumber min={1} max={28} style={{ width: '100%' }} suffix="de cada mes" disabled={modoVencimiento === 'ultimo_sabado'} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} md={10}>
           <Form.Item name="recibo_mensaje" label="Mensaje al pie del recibo"><Input maxLength={120} showCount /></Form.Item>
         </Col>
       </Row>
